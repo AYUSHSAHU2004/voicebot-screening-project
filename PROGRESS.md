@@ -44,3 +44,34 @@ Live run (2026-12-16):
 Verified offline: Ruff clean; check_keys prints MISSING with no .env and a scrubbed auth error for each
 service with fake keys; AgentSession builds with these options; console sees the mic and speakers.
 Not verified: real keys, and a spoken conversation.
+
+## Phase 2: choose the voices (2026-12-16)
+
+Built:
+- `scratch/voice_samples.py`: 3 female pairs on bulbul:v4-flash speak the same 5 lines
+  (greeting, "500 calls a day", Friday 18 December 3:30 PM, Hindi-English business mix, apology).
+  - Pairs: simran_en_customer + simran_hi_conversation, ishita_en_customer + ishita_hi_banking,
+    shalini_en_customer + shalini_hi_companion. English in en-IN, Hindi in hi-IN.
+  - Goes through the plugin's REST path (`sarvam.TTS(...).synthesize().collect()`, codec wav),
+    the same speaker and model check the bot will use. Own aiohttp session, since there is no job context.
+  - Output: `scratch/output/<pair>_<en|hi>_<nn>_<line>.wav`, mono 22,050 Hz. Existing files are
+    skipped; files are written via `.part` and renamed, so a failed call never leaves a file that gets skipped.
+  - Prints characters per file (Python `len`, i.e. Unicode code points) and the total, with a rupee estimate.
+
+Decisions:
+- Hindi is in Devanagari with business words (Pro plan, CRM integration, WhatsApp follow-up, setup)
+  in Latin script. The English mixed line starts with "जी हाँ" in Devanagari, to hear how an en-IN
+  voice handles a Hindi phrase.
+- Hindi verbs are feminine (सकती, पाई) because all three voices are female.
+- Sample lines live in the script, not YAML: they are a one-off test, not bot speech.
+
+Run (2026-12-16):
+- 30 files made, 2,115 characters sent (about Rs 4.23). Second run: 30 skipped, 0 characters.
+- Every file has audio: 3.4 to 9.0 s, peaks near full scale.
+- Ruff is not installed in .venv or on PATH, so only `py_compile` was run on the script.
+
+Chosen (2026-12-16, by the user):
+- English: `simran_en_customer` (en-IN). Hindi: `simran_hi_conversation` (hi-IN). Model bulbul:v4-flash.
+- The voice is female, so every Hindi line where the bot speaks about itself uses feminine verbs
+  (सकती हूँ, पाई, रही हूँ, करूँगी), never masculine (सकता, पाया, रहा, करूँगा).
+  This applies to YAML text and to the LLM system prompt.

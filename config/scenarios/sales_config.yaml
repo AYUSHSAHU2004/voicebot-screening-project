@@ -31,3 +31,17 @@ limits:
   temperature: 0.3
   silence_timeout_seconds: 8
   escalation_threshold: 2
+turn_handling:
+  turn_detection: stt
+  endpointing:
+    mode: fixed
+    min_delay: 0.25
+    max_delay: 2.0
+  interruption:
+    enabled: true
+    mode: vad
+    min_words: 1
+    false_interruption_timeout: 1.5
+    resume_false_interruption: true
+  preemptive_generation:
+    enabled: false

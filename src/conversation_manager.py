@@ -19,7 +19,7 @@ class ConversationContext:
     language_history: list[dict[str, str]] = field(default_factory=list)
     user_intent: str | None = None
     entities_extracted: dict[str, object] = field(default_factory=dict)
-    conversation_history: list[dict[str, str]] = field(default_factory=list)
+    conversation_history: list[dict[str, object]] = field(default_factory=list)
     scenario: str = "presale"
     conversation_start_time: datetime = field(default_factory=_now)
     turn_count: int = 0
@@ -42,6 +42,21 @@ class ConversationContext:
         turn_language = language or self.current_language
         self._validate_language(turn_language)
         self.conversation_history.append(self._turn("assistant", content, turn_language))
+
+    def attach_turn_metrics(
+        self,
+        role: str,
+        content: str,
+        metrics: dict[str, float | None],
+        caller_interrupted: bool,
+    ) -> bool:
+        """Attach latency values to the latest matching history turn."""
+        for turn in reversed(self.conversation_history):
+            if turn["role"] == role and turn["content"] == content:
+                turn["metrics"] = metrics.copy()
+                turn["caller_interrupted"] = caller_interrupted
+                return True
+        return False
 
     def record_language_switch(self, language: str) -> None:
         """Record the switch and update the language used for subsequent turns."""
@@ -70,7 +85,7 @@ class ConversationContext:
             raise ValueError("language must be 'en' or 'hi'")
 
     @staticmethod
-    def _turn(role: str, content: str, language: str) -> dict[str, str]:
+    def _turn(role: str, content: str, language: str) -> dict[str, object]:
         """Create a history item with the required role, content, language and timestamp."""
         return {
             "role": role,

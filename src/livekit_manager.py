@@ -1,6 +1,7 @@
 """Set up LiveKit sessions and speak the configured opening greeting."""
 
 import asyncio
+import logging
 from collections.abc import Callable
 from contextvars import Token
 
@@ -27,6 +28,51 @@ def record_spoken_assistant(
         return False
     seen_item_ids.add(item.id)
     context.add_assistant_turn(spoken_text, context.current_language)
+    return True
+
+
+def record_conversation_item(
+    context: ConversationContext,
+    item: llm.ChatMessage,
+    seen_item_ids: set[str],
+    logger: logging.Logger,
+) -> bool:
+    """Attach metrics to a turn and log one unique conversation-item record."""
+    if item.role not in {"user", "assistant"} or item.id in seen_item_ids:
+        return False
+    if item.role == "assistant":
+        if not record_spoken_assistant(context, item, seen_item_ids):
+            seen_item_ids.add(item.id)
+    else:
+        seen_item_ids.add(item.id)
+
+    latency_metrics: dict[str, float | None] = {}
+    for metric_name in (
+        "e2e_latency",
+        "transcription_delay",
+        "llm_node_ttft",
+        "tts_node_ttfb",
+    ):
+        value = item.metrics.get(metric_name)
+        latency_metrics[f"{metric_name}_ms"] = None if value is None else value * 1000
+
+    content = item.text_content or ""
+    context.attach_turn_metrics(
+        item.role,
+        content,
+        latency_metrics,
+        caller_interrupted=item.interrupted,
+    )
+    logger.info(
+        "turn_metrics role=%s e2e_latency_ms=%s transcription_delay_ms=%s "
+        "llm_node_ttft_ms=%s tts_node_ttfb_ms=%s caller_interrupted=%s",
+        item.role,
+        latency_metrics["e2e_latency_ms"],
+        latency_metrics["transcription_delay_ms"],
+        latency_metrics["llm_node_ttft_ms"],
+        latency_metrics["tts_node_ttfb_ms"],
+        item.interrupted,
+    )
     return True
 
 
@@ -64,16 +110,16 @@ async def run_call(
         seen_item_ids: set[str] = set()
 
         def on_conversation_item_added(event: object) -> None:
-            """Record final assistant text supplied by LiveKit after actual playout."""
+            """Record the completed turn, its latency metrics, and interruption status."""
             item = getattr(event, "item", None)
             if isinstance(item, llm.ChatMessage):
-                record_spoken_assistant(context, item, seen_item_ids)
+                record_conversation_item(context, item, seen_item_ids, logger)
 
         session = session_factory(
             stt=stt_factory(selected),
             tts=tts_factory("en", selected),
             vad=None,
-            turn_detection="stt",
+            turn_handling=selected.turn_handling.model_dump(),
         )
         session.on("conversation_item_added", on_conversation_item_added)
         await session.start(

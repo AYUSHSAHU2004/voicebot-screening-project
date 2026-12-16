@@ -215,3 +215,23 @@ Built:
 Verified: `.venv\\Scripts\\python.exe -m pytest` (37 passed); Ruff check and format check pass.
 Live check passed (2026-12-17): user completed the 10-turn English call and confirmed the bot
 recalled the fact from turn 2 when asked at turn 9. Phase 8 is complete.
+
+## Phase 9: turn-taking and latency logging (2026-12-17)
+
+Built:
+- Added a validated `turn_handling` schema and settings to all three scenario YAML files:
+  STT turn detection, fixed endpointing (0.25 to 2.0 seconds), VAD interruption with one-word minimum,
+  1.5-second false-interruption timeout, and preemptive generation disabled.
+- `src/livekit_manager.py` passes the selected scenario's settings to `AgentSession`. Each unique
+  `conversation_item_added` event stores its four latency metrics on the matching history turn,
+  converts available values from seconds to milliseconds, preserves missing values as null, and logs
+  the metrics with the interruption flag.
+- `src/conversation_manager.py` attaches latency metrics to the latest matching caller or assistant
+  history item. `tests/test_turn_metrics.py` covers correct turn association, null values and logging.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (39 passed); Ruff check and format check pass.
+Live check passed (2026-12-17, from the supplied log): assistant replies were marked
+`caller_interrupted=True` when cut off. A sentence with a pause was transcribed in two caller items,
+and the assistant replied after the caller continued. "Hmm" was transcribed and received a response.
+The turn log lines included all four latency fields, with unavailable values shown as `None`.
+Phase 9 is complete.

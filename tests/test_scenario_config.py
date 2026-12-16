@@ -27,6 +27,16 @@ def test_all_scenario_files_load(scenario: str) -> None:
     """Each committed scenario file validates and resolves its prompt file."""
     config = load_scenario(scenario)
     assert config.scenario == scenario
+    assert config.turn_handling.turn_detection == "stt"
+    assert config.turn_handling.endpointing.mode == "fixed"
+    assert config.turn_handling.endpointing.min_delay == 0.25
+    assert config.turn_handling.endpointing.max_delay == 2.0
+    assert config.turn_handling.interruption.enabled is True
+    assert config.turn_handling.interruption.mode == "vad"
+    assert config.turn_handling.interruption.min_words == 1
+    assert config.turn_handling.interruption.false_interruption_timeout == 1.5
+    assert config.turn_handling.interruption.resume_false_interruption is True
+    assert config.turn_handling.preemptive_generation.enabled is False
 
 
 def test_defaults_to_presale() -> None:

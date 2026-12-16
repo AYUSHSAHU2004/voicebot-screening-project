@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -35,6 +36,46 @@ class QualificationField(StrictModel):
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
     order: int = Field(ge=1)
+
+
+class EndpointingConfig(StrictModel):
+    """Timing limits for deciding when the caller has finished a turn."""
+
+    mode: Literal["fixed", "dynamic"]
+    min_delay: float = Field(ge=0)
+    max_delay: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def minimum_does_not_exceed_maximum(self) -> "EndpointingConfig":
+        """Reject endpointing ranges whose minimum is above their maximum."""
+        if self.min_delay > self.max_delay:
+            raise ValueError("min_delay must be less than or equal to max_delay")
+        return self
+
+
+class InterruptionConfig(StrictModel):
+    """Controls for caller interruptions during assistant speech."""
+
+    enabled: bool
+    mode: Literal["adaptive", "vad"]
+    min_words: int = Field(ge=0)
+    false_interruption_timeout: float = Field(gt=0)
+    resume_false_interruption: bool
+
+
+class PreemptiveGenerationConfig(StrictModel):
+    """Controls whether the LLM generates before the caller turn is confirmed."""
+
+    enabled: bool
+
+
+class TurnHandlingConfig(StrictModel):
+    """Validated LiveKit settings for turn detection and interruption handling."""
+
+    turn_detection: Literal["stt", "vad", "realtime_llm", "manual"]
+    endpointing: EndpointingConfig
+    interruption: InterruptionConfig
+    preemptive_generation: PreemptiveGenerationConfig
 
 
 class LanguageConfig(StrictModel):
@@ -84,6 +125,7 @@ class ScenarioConfig(StrictModel):
     qualification_fields: list[QualificationField]
     languages: dict[str, LanguageConfig] = Field(min_length=1)
     limits: ScenarioLimits
+    turn_handling: TurnHandlingConfig
 
     @field_validator("scenario")
     @classmethod

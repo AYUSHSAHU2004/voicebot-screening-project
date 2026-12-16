@@ -150,7 +150,8 @@ def test_session_speaks_greeting_once_and_records_turn() -> None:
     assert len(sessions) == 1
     assert sessions[0].started
     assert sessions[0].kwargs["vad"] is None
-    assert sessions[0].kwargs["turn_detection"] == "stt"
+    assert sessions[0].kwargs["turn_handling"] == scenario.turn_handling.model_dump()
+    assert sessions[0].kwargs["turn_handling"]["preemptive_generation"]["enabled"] is False
     assert sessions[0].spoken == [scenario.languages["en"].greeting]
     assert sessions[0].speech is not None and sessions[0].speech.waited
     assert sessions[0].closed

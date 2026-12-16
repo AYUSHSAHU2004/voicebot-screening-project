@@ -1,12 +1,16 @@
 """Tests for scenario YAML loading and startup validation."""
 
+import os
 import shutil
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from config.scenario import ScenarioConfigError, load_scenario
+from src import main as main_module
 from src.main import main
 
 SCENARIO_FILES = Path(__file__).resolve().parents[1] / "config" / "scenarios"
@@ -41,6 +45,30 @@ def test_startup_loads_scenario(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCENARIO", "unknown")
     with pytest.raises(ScenarioConfigError, match="unknown_config.yaml.*scenario"):
         main()
+
+
+def test_startup_exports_loaded_livekit_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The existing settings loader supplies LiveKit's required environment variables."""
+    monkeypatch.setattr(main_module, "load_scenario", lambda: None)
+    monkeypatch.setattr(
+        main_module,
+        "load_settings",
+        lambda: SimpleNamespace(
+            livekit_url="wss://example.livekit.cloud",
+            livekit_api_key=SimpleNamespace(get_secret_value=lambda: "fake-key"),
+            livekit_api_secret=SimpleNamespace(get_secret_value=lambda: "fake-secret"),
+            sarvam_api_key=SimpleNamespace(get_secret_value=lambda: "fake-sarvam-key"),
+        ),
+    )
+    monkeypatch.setattr(main_module, "run_agent", lambda mode: None)
+    monkeypatch.setattr(sys, "argv", ["src.main", "dev"])
+
+    main()
+
+    assert os.environ["LIVEKIT_URL"] == "wss://example.livekit.cloud"
+    assert os.environ["LIVEKIT_API_KEY"] == "fake-key"
+    assert os.environ["LIVEKIT_API_SECRET"] == "fake-secret"
+    assert os.environ["SARVAM_API_KEY"] == "fake-sarvam-key"
 
 
 def test_unknown_scenario_names_file_and_field() -> None:

@@ -153,3 +153,49 @@ Built:
   keep separate history and log identifiers.
 
 Verified: `.venv\\Scripts\\python.exe -m pytest` (30 passed); Ruff check and format check both pass.
+
+## Phase 6: the bot speaks (2026-12-16)
+
+Built:
+- `src/tts_engine.py`: `build_tts(language)` uses the selected scenario voice and language code with
+  bulbul:v4-flash, linear16, 24,000 Hz and `min_buffer_size=30`.
+- `src/livekit_manager.py`: registers an `AgentServer` room handler, waits for the caller, creates a
+  `ConversationContext`, starts an audio-output-only session, says the English YAML greeting once,
+  records the assistant turn, waits for the caller to leave and closes the session.
+- `src/main.py`: supports `python -m src.main console`, `dev` and `start` through the installed LiveKit
+  CLI (console is the default if no mode is supplied).
+- `tests/test_livekit_manager.py`: fake TTS/session verifies one spoken greeting, one recorded turn and
+  session cleanup after caller disconnect.
+
+Verified: the initial offline suite passed; see Phase 6 follow-up for the final live validation status.
+
+Phase 6 follow-up:
+- The first manual startup exposed that the LiveKit worker did not receive `LIVEKIT_URL` from `.env`.
+  `src/main.py` now loads the existing Pydantic settings and exports the required LiveKit URL/key/secret
+  into the worker process environment without printing them.
+- Added a test for the startup settings handoff. Full suite: 32 passed; Ruff check and format check pass.
+- A later live job traceback showed the same child process also lacked `SARVAM_API_KEY`. Startup now
+  exports that value too; a regression assertion was added and the full suite still passes (32 tests).
+  Live greeting remains unverified; the debugging log remains unresolved until the next live check.
+- A subsequent job log showed `SpeechHandle.wait()` is not in the installed LiveKit 1.9.3 API. Source
+  confirms the method is `wait_for_playout()`. Updated the call and explicitly disabled turn detection
+  for this speak-only phase. Full suite remains 32 passed; Ruff checks pass.
+- Live check passed (2026-12-17): user confirmed hearing the English greeting from the LiveKit Agent
+  Console. Sarvam TTS completed and the session closed on participant disconnect. Phase 6 is complete.
+
+## Phase 7: the bot listens (2026-12-17)
+
+Built:
+- `src/stt_engine.py`: `build_stt()` returns Sarvam `STTRealtime` using `saaras:v4`, fast stream,
+  transcribe mode, `en-IN`, and the selected scenario's product as its keyterm.
+- `src/livekit_manager.py`: session now enables microphone input with `vad=None` and
+  `turn_detection="stt"`. `TranscriptionAgent` logs interim transcripts at debug level, stores only
+  nonempty final transcripts as caller turns, and deduplicates by Sarvam's utterance index (the request
+  ID identifies the WebSocket stream and is shared by multiple utterances). Its empty LLM
+  stream keeps this phase transcription-only.
+- `docs/ARCHITECTURE.md`: notes that Sarvam server-side speech detection supplies the VAD requirement.
+- Added tests for STT constructor options and fake partial/final transcript event order, empty finals,
+  and duplicate finals.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (34 passed); Ruff check and format check pass.
+Not yet verified live: ten spoken sentences appear as final transcripts once each in LiveKit.

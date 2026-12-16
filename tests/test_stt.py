@@ -1,1 +1,27 @@
 """Tests for speech to text handling (src/stt_engine.py)."""
+
+from config.scenario import load_scenario
+from src import stt_engine
+
+
+def test_build_stt_uses_sarvam_realtime_settings(monkeypatch) -> None:
+    """Builds saaras:v4 in fast transcription mode with the configured product keyterm."""
+    captured: dict[str, object] = {}
+
+    def fake_stt_realtime(**kwargs: object) -> object:
+        """Capture Sarvam STT constructor options without creating a live client."""
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(stt_engine.sarvam, "STTRealtime", fake_stt_realtime)
+    scenario = load_scenario("presale")
+
+    stt_engine.build_stt(scenario)
+
+    assert captured == {
+        "model": "saaras:v4",
+        "stream_type": "fast",
+        "mode": "transcribe",
+        "language": "en-IN",
+        "keyterms": [scenario.product],
+    }

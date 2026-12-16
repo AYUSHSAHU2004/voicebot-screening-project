@@ -1,0 +1,196 @@
+"""Offline tests for the initial LiveKit greeting session."""
+
+import asyncio
+import logging
+from types import SimpleNamespace
+
+import pytest
+from livekit.agents import stt
+
+from config.scenario import load_scenario
+from src.conversation_manager import ConversationContext
+from src.livekit_manager import handle_transcript_event, run_call
+
+
+class FakeSpeech:
+    """Fake speech handle that records when playback is awaited."""
+
+    def __init__(self, room: object, caller_identity: str) -> None:
+        """Create a speech handle that simulates the caller leaving after playback."""
+        self.room = room
+        self.caller_identity = caller_identity
+        self.waited = False
+
+    async def wait_for_playout(self) -> None:
+        """Mark the greeting playback complete."""
+        self.waited = True
+        self.room.emit("participant_disconnected", SimpleNamespace(identity=self.caller_identity))
+
+
+class FakeSession:
+    """Fake AgentSession that records startup, speech and cleanup calls."""
+
+    def __init__(self, **kwargs: object) -> None:
+        """Create a fake session and retain its constructor options."""
+        self.kwargs = kwargs
+        self.started = False
+        self.spoken: list[str] = []
+        self.closed = False
+        self.room: FakeRoom | None = None
+        self.speech: FakeSpeech | None = None
+
+    async def start(self, **kwargs: object) -> None:
+        """Record that the session joined its room."""
+        self.started = True
+        self.room = kwargs["room"]
+        self.speech = FakeSpeech(self.room, "caller-1")
+
+    def say(self, text: str) -> FakeSpeech:
+        """Record spoken text and return a fake speech handle."""
+        self.spoken.append(text)
+        assert self.speech is not None
+        return self.speech
+
+    async def aclose(self) -> None:
+        """Record session resource cleanup."""
+        self.closed = True
+
+
+class FakeRoom:
+    """Fake LiveKit room with participant disconnect event registration."""
+
+    def __init__(self, name: str) -> None:
+        """Create a fake room with the given room name."""
+        self.name = name
+        self.callbacks: dict[str, object] = {}
+
+    def on(self, event: str, callback: object) -> None:
+        """Register a room event callback."""
+        self.callbacks[event] = callback
+
+    def off(self, event: str, callback: object) -> None:
+        """Remove a previously registered room event callback."""
+        del callback
+        self.callbacks.pop(event, None)
+
+    def emit(self, event: str, value: object) -> None:
+        """Invoke a registered callback for a room event."""
+        callback = self.callbacks[event]
+        callback(value)
+
+
+def test_session_speaks_greeting_once_and_records_turn() -> None:
+    """Starting the call speaks one greeting, records it, and closes the session."""
+    scenario = load_scenario("presale")
+    participant = SimpleNamespace(identity="caller-1")
+    room = FakeRoom("test-room")
+
+    class FakeJobContext:
+        """Fake room job that supplies one connected caller."""
+
+        def __init__(self) -> None:
+            self.room = room
+
+        async def wait_for_participant(self) -> SimpleNamespace:
+            """Return the fake caller participant."""
+            return participant
+
+    sessions: list[FakeSession] = []
+
+    def session_factory(**kwargs: object) -> FakeSession:
+        """Create and retain a fake LiveKit session."""
+        session = FakeSession(**kwargs)
+        sessions.append(session)
+        return session
+
+    def tts_factory(language: str, selected: object) -> object:
+        """Return a sentinel TTS object without contacting Sarvam."""
+        return (language, selected)
+
+    def stt_factory(selected: object) -> object:
+        """Return a sentinel STT object without contacting Sarvam."""
+        return selected
+
+    context = asyncio.run(
+        run_call(
+            FakeJobContext(),
+            scenario,
+            tts_factory=tts_factory,
+            stt_factory=stt_factory,
+            session_factory=session_factory,
+        )
+    )
+
+    assert len(sessions) == 1
+    assert sessions[0].started
+    assert sessions[0].kwargs["vad"] is None
+    assert sessions[0].kwargs["turn_detection"] == "stt"
+    assert sessions[0].spoken == [scenario.languages["en"].greeting]
+    assert sessions[0].speech is not None and sessions[0].speech.waited
+    assert sessions[0].closed
+    assert context.turn_count == 0
+    assert len(context.conversation_history) == 1
+    assert context.conversation_history[0]["role"] == "assistant"
+    assert context.conversation_history[0]["content"] == scenario.languages["en"].greeting
+
+
+def test_transcript_events_save_only_unique_nonempty_finals_in_order(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Interims are logged, empty finals ignored, and repeated finals stored once."""
+    context = ConversationContext(conversation_id="transcript-call")
+    seen_utterance_ids: set[str] = set()
+    logger = logging.getLogger("transcript-test")
+    caplog.set_level(logging.DEBUG, logger="transcript-test")
+    events = [
+        stt.SpeechEvent(
+            type=stt.SpeechEventType.INTERIM_TRANSCRIPT,
+            request_id="utterance-1",
+            alternatives=[stt.SpeechData(language="en-IN", text="CallSathi go")],
+        ),
+        stt.SpeechEvent(
+            type=stt.SpeechEventType.FINAL_TRANSCRIPT,
+            request_id="shared-stream-id",
+            alternatives=[
+                stt.SpeechData(
+                    language="en-IN", text="CallSathi calls", metadata={"utterance_idx": 1}
+                )
+            ],
+        ),
+        stt.SpeechEvent(
+            type=stt.SpeechEventType.FINAL_TRANSCRIPT,
+            request_id="shared-stream-id",
+            alternatives=[
+                stt.SpeechData(
+                    language="en-IN", text="CallSathi calls", metadata={"utterance_idx": 1}
+                )
+            ],
+        ),
+        stt.SpeechEvent(
+            type=stt.SpeechEventType.FINAL_TRANSCRIPT,
+            request_id="empty-utterance",
+            alternatives=[stt.SpeechData(language="en-IN", text="  ")],
+        ),
+        stt.SpeechEvent(
+            type=stt.SpeechEventType.FINAL_TRANSCRIPT,
+            request_id="shared-stream-id",
+            alternatives=[
+                stt.SpeechData(
+                    language="en-IN", text="We get ten calls", metadata={"utterance_idx": 2}
+                )
+            ],
+        ),
+    ]
+
+    saved = [
+        handle_transcript_event(context, event, seen_utterance_ids, logger) for event in events
+    ]
+
+    assert saved == [False, True, False, False, True]
+    assert [turn["content"] for turn in context.conversation_history] == [
+        "CallSathi calls",
+        "We get ten calls",
+    ]
+    assert all(turn["role"] == "user" for turn in context.conversation_history)
+    assert context.turn_count == 2
+    assert "Partial transcript: CallSathi go" in caplog.text

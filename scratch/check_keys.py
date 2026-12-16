@@ -25,7 +25,9 @@ def scrub(text: str) -> str:
 def http_json(url: str, headers: dict[str, str], body: dict | None = None) -> None:
     """Send a GET (or a POST when body is given) and raise RuntimeError on a non-2xx reply."""
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, headers={**headers, "Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url, data=data, headers={**headers, "Content-Type": "application/json"}
+    )
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             resp.read()

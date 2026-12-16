@@ -1,0 +1,26 @@
+# Tool configuration only. Dependencies are pinned in requirements.txt.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = ["scratch/output"]
+
+[tool.ruff.format]
+# Do not rewrite code samples inside PLAN.md and the docs.
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+# E/W: PEP 8 (pycodestyle), F: pyflakes, I: import order, N: PEP 8 naming,
+# UP: modern syntax, B: likely bugs, D: docstrings (the rules require one on every function).
+select = ["E", "W", "F", "I", "N", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers"
+markers = [
+    "live: calls a real API and costs credits; skipped unless pytest is run with --run-live",
+]

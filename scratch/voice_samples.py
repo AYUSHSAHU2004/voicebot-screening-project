@@ -1,7 +1,9 @@
-"""Generate voice samples for Phase 2. Run: .venv\\Scripts\\python.exe scratch\\voice_samples.py
+r"""Generate voice samples for Phase 2.
 
-Three female voice pairs on bulbul:v4-flash each speak the same five lines, English voice in en-IN and
-Hindi voice in hi-IN. WAV files go to scratch/output/ as <pair>_<language>_<nn>_<line>.wav.
+Run: .venv\Scripts\python.exe scratch\voice_samples.py
+
+Three female voice pairs on bulbul:v4-flash each speak the same five lines, English voice in en-IN
+and Hindi voice in hi-IN. WAV files go to scratch/output/ as <pair>_<language>_<nn>_<line>.wav.
 Files that already exist are skipped, so a second run sends nothing to Sarvam and costs nothing.
 Sarvam bills text to speech by input character, so the script prints the characters it sends.
 """
@@ -47,7 +49,8 @@ LINES = [
     ),
     (
         "04_mixed",
-        "जी हाँ, the Pro plan includes CRM integration and WhatsApp follow-ups, and setup takes just one day.",
+        "जी हाँ, the Pro plan includes CRM integration and WhatsApp follow-ups, "
+        "and setup takes just one day.",
         "जी हाँ, Pro plan में CRM integration और WhatsApp follow-up दोनों शामिल हैं, "
         "और setup सिर्फ़ एक दिन में हो जाता है।",
     ),
@@ -69,7 +72,9 @@ def planned_files() -> list[tuple[str, str, str, str]]:
     return sorted(files)
 
 
-async def synthesize_wav(session: aiohttp.ClientSession, speaker: str, language: str, text: str) -> bytes:
+async def synthesize_wav(
+    session: aiohttp.ClientSession, speaker: str, language: str, text: str
+) -> bytes:
     """Call Sarvam TTS once through the LiveKit plugin and return the audio as WAV bytes."""
     tts = sarvam.TTS(
         model=MODEL,
@@ -83,7 +88,7 @@ async def synthesize_wav(session: aiohttp.ClientSession, speaker: str, language:
 
 
 def write_atomically(path: str, data: bytes) -> None:
-    """Write via a temporary file so a failed run never leaves a half file that later gets skipped."""
+    """Write via a temporary file, so a failed run never leaves a half file that gets skipped."""
     tmp_path = path + ".part"
     with open(tmp_path, "wb") as f:
         f.write(data)
@@ -91,7 +96,7 @@ def write_atomically(path: str, data: bytes) -> None:
 
 
 async def main() -> int:
-    """Generate every missing sample, print characters sent per file and in total, return an exit code."""
+    """Generate missing samples, print characters sent per file and in total, return exit code."""
     load_dotenv(os.path.join(HERE, "..", ".env"))
     if not os.environ.get("SARVAM_API_KEY"):
         print("SARVAM_API_KEY is missing from .env")
@@ -121,8 +126,10 @@ async def main() -> int:
             print(f"made  {name:<34} {chars:>4} chars")
 
     print()
-    print(f"Characters sent this run: {sent_chars} (about Rs {sent_chars * RUPEES_PER_1000_CHARS / 1000:.2f})")
-    print(f"Characters for all {len(files)} files: {all_chars} (about Rs {all_chars * RUPEES_PER_1000_CHARS / 1000:.2f})")
+    sent_rupees = sent_chars * RUPEES_PER_1000_CHARS / 1000
+    all_rupees = all_chars * RUPEES_PER_1000_CHARS / 1000
+    print(f"Characters sent this run: {sent_chars} (about Rs {sent_rupees:.2f})")
+    print(f"Characters for all {len(files)} files: {all_chars} (about Rs {all_rupees:.2f})")
     print(f"Output: {OUT_DIR}")
     if failures:
         print(f"{failures} file(s) failed; run again to retry only those.")

@@ -1,4 +1,6 @@
-"""Smallest spoken agent on the CallSathi stack, English only. Run: python scratch/hello_agent.py console
+"""Smallest spoken agent on the CallSathi stack, English only.
+
+Run: python scratch/hello_agent.py console
 
 Each reply's e2e_latency (caller stops speaking -> agent starts speaking) is appended to
 scratch/output/latency.txt.
@@ -8,7 +10,15 @@ import os
 from datetime import datetime
 
 from dotenv import load_dotenv
-from livekit.agents import Agent, AgentServer, AgentSession, ConversationItemAddedEvent, JobContext, cli, llm
+from livekit.agents import (
+    Agent,
+    AgentServer,
+    AgentSession,
+    ConversationItemAddedEvent,
+    JobContext,
+    cli,
+    llm,
+)
 from livekit.plugins import sarvam
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,7 +60,9 @@ async def entrypoint(ctx: JobContext) -> None:
     latency_path = os.path.join(out_dir, "latency.txt")
     session.on("conversation_item_added", lambda ev: save_latency(ev, latency_path))
     await session.start(
-        agent=Agent(instructions="You are a friendly assistant. Reply in one or two short sentences."),
+        agent=Agent(
+            instructions="You are a friendly assistant. Reply in one or two short sentences."
+        ),
         room=ctx.room,
     )
     session.generate_reply(instructions="Greet the caller in one short sentence.")

@@ -1,0 +1,15 @@
+# Direct dependencies, pinned to the versions installed in .venv (Python 3.12).
+# Install: .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Voice agent: LiveKit Agents 1.9.x with the Sarvam plugin (never 2.x)
+livekit-agents[sarvam]==1.9.3
+livekit-plugins-sarvam==1.9.3
+
+# Settings from .env
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+
+# Development: lint and tests
+ruff==0.17.7
+pytest==9.2.0

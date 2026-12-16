@@ -13,3 +13,6 @@ logs/*
 scratch/output/
 recordings/
 console-recordings/
+
+# Keep the empty logs folder in git
+!logs/.gitkeep

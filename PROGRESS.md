@@ -75,3 +75,46 @@ Chosen (2026-12-16, by the user):
 - The voice is female, so every Hindi line where the bot speaks about itself uses feminine verbs
   (सकती हूँ, पाई, रही हूँ, करूँगी), never masculine (सकता, पाया, रहा, करूँगा).
   This applies to YAML text and to the LLM system prompt.
+
+## Phase 3: repo and settings (2026-12-16)
+
+Built:
+- Section 7.1 layout. `src/`: main, livekit_manager, stt_engine, llm_processor, tts_engine,
+  language_detector, conversation_manager, scope_validator (each a docstring only), plus `__init__.py`.
+  `config/`: `__init__.py`, `settings.py`, `scenarios/` and `prompts/` (each holds a `.gitkeep` so git keeps it).
+  `tests/`: test_stt, test_llm, test_language_switching, test_scope_validation (docstring only),
+  `test_settings.py`, `conftest.py`. `logs/.gitkeep`. `docs/`: ARCHITECTURE, SETUP, DEPLOYMENT,
+  TROUBLESHOOTING (placeholder heading each).
+- `config/settings.py`: pydantic-settings `Settings`, loaded by `load_settings(env_file)`.
+  - Required: LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, SARVAM_API_KEY. Optional: BACKUP_LLM_API_KEY.
+  - Keys are SecretStr; LIVEKIT_URL is a plain str with `repr=False`, so print/repr show no value at all.
+  - `KEY=` with no value counts as missing (`env_ignore_empty`). Extra keys in .env are ignored. Frozen.
+  - Errors raise `SettingsError` naming the keys only ("missing or empty: SARVAM_API_KEY"), built from
+    the error locations; Pydantic's own message (which can echo input) is suppressed and hidden.
+  - Default .env path is the project root, not the working directory.
+  - `python -m config.settings` checks .env: exit 0 with "Settings OK", or exit 1 naming the missing keys.
+- `requirements.txt`: direct dependencies pinned to the installed versions (livekit-agents[sarvam] 1.9.3,
+  livekit-plugins-sarvam 1.9.3, pydantic 2.14.4, pydantic-settings 2.16.4, python-dotenv 1.2.4,
+  ruff 0.17.7, pytest 9.2.0). `pip install -r requirements.txt --dry-run` installs nothing; `pip check` clean.
+- `pyproject.toml`: tool config only. Ruff: py311, line length 100, rules E W F I N UP B D (google
+  docstrings). Markdown excluded from `ruff format`, because Ruff 0.17 reformats code blocks in PLAN.md.
+  pytest: `pythonpath = ["."]`, `--strict-markers`, `live` marker.
+- `tests/conftest.py`: tests marked `live` are skipped unless `pytest --run-live`.
+- `.gitignore`: added `!logs/.gitkeep` after `logs/*`.
+- `README.md`: setup steps, key table, lint and test commands, layout.
+
+Decisions:
+- BACKUP_LLM_API_KEY is optional; Phase 3 lists only the four keys above as required.
+- A live test is skipped (shown as SKIPPED with a reason), not deselected, so you see that it exists.
+- PyYAML 6.0.5 is already installed (pulled in by livekit-agents) but not pinned yet; Phase 4 adds it.
+- Settings tests live in a new `tests/test_settings.py`, since none of the spec's four test files fits.
+
+Scratch scripts: Ruff found 15 issues (long lines, import wrapping, docstring first lines). Fixed with
+layout-only changes (`ruff format`, wrapped strings and docstrings, two local variables for rupee
+totals in voice_samples.py). No behaviour change; all three still compile. Not re-run against the APIs.
+
+Verified: Ruff check and format clean on the whole repo. pytest: 17 passed (fake values in temporary
+.env files; the real .env and real environment keys are kept out). A temporary `live` test was skipped
+by default and ran with `--run-live`, then deleted. `python -m src.main` exits 0 (does nothing yet).
+`python -m config.settings` with the real .env: "Settings OK", no values printed.
+Not verified: deleting a key from the real .env by hand (covered by tests on temporary files).

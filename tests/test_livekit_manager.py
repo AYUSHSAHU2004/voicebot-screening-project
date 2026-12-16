@@ -6,24 +6,31 @@ from types import SimpleNamespace
 
 import pytest
 from livekit.agents import stt
+from livekit.agents.llm.chat_context import ChatMessage
 
 from config.scenario import load_scenario
 from src.conversation_manager import ConversationContext
-from src.livekit_manager import handle_transcript_event, run_call
+from src.livekit_manager import record_spoken_assistant, run_call
+from src.stt_engine import handle_transcript_event
 
 
 class FakeSpeech:
     """Fake speech handle that records when playback is awaited."""
 
-    def __init__(self, room: object, caller_identity: str) -> None:
+    def __init__(self, room: object, caller_identity: str, session: object) -> None:
         """Create a speech handle that simulates the caller leaving after playback."""
         self.room = room
         self.caller_identity = caller_identity
+        self.session = session
         self.waited = False
 
     async def wait_for_playout(self) -> None:
         """Mark the greeting playback complete."""
         self.waited = True
+        self.session.emit(
+            "conversation_item_added",
+            SimpleNamespace(item=ChatMessage(role="assistant", content=[self.session.spoken[-1]])),
+        )
         self.room.emit("participant_disconnected", SimpleNamespace(identity=self.caller_identity))
 
 
@@ -38,12 +45,26 @@ class FakeSession:
         self.closed = False
         self.room: FakeRoom | None = None
         self.speech: FakeSpeech | None = None
+        self.listeners: dict[str, object] = {}
 
     async def start(self, **kwargs: object) -> None:
         """Record that the session joined its room."""
         self.started = True
         self.room = kwargs["room"]
-        self.speech = FakeSpeech(self.room, "caller-1")
+        self.speech = FakeSpeech(self.room, "caller-1", self)
+
+    def on(self, event: str, callback: object) -> None:
+        """Subscribe to a fake session event."""
+        self.listeners[event] = callback
+
+    def off(self, event: str, callback: object) -> None:
+        """Unsubscribe from a fake session event."""
+        del callback
+        self.listeners.pop(event, None)
+
+    def emit(self, event: str, value: object) -> None:
+        """Invoke the fake session callback for an event."""
+        self.listeners[event](value)
 
     def say(self, text: str) -> FakeSpeech:
         """Record spoken text and return a fake speech handle."""
@@ -111,12 +132,17 @@ def test_session_speaks_greeting_once_and_records_turn() -> None:
         """Return a sentinel STT object without contacting Sarvam."""
         return selected
 
+    def llm_factory(selected: object) -> object:
+        """Return a sentinel LLM object without contacting Sarvam."""
+        return selected
+
     context = asyncio.run(
         run_call(
             FakeJobContext(),
             scenario,
             tts_factory=tts_factory,
             stt_factory=stt_factory,
+            llm_factory=llm_factory,
             session_factory=session_factory,
         )
     )
@@ -194,3 +220,21 @@ def test_transcript_events_save_only_unique_nonempty_finals_in_order(
     assert all(turn["role"] == "user" for turn in context.conversation_history)
     assert context.turn_count == 2
     assert "Partial transcript: CallSathi go" in caplog.text
+
+
+def test_spoken_assistant_event_saves_actual_text_once() -> None:
+    """Only text in a playout event is saved, including an interrupted assistant item."""
+    context = ConversationContext(conversation_id="interrupted-call")
+    seen_item_ids: set[str] = set()
+    interrupted_message = ChatMessage(
+        id="speech-item-1",
+        role="assistant",
+        content=["The blue folder is in the top drawer"],
+        interrupted=True,
+    )
+
+    assert record_spoken_assistant(context, interrupted_message, seen_item_ids)
+    assert not record_spoken_assistant(context, interrupted_message, seen_item_ids)
+    assert [turn["content"] for turn in context.conversation_history] == [
+        "The blue folder is in the top drawer"
+    ]

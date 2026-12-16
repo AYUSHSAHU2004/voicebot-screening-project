@@ -52,7 +52,7 @@ languages:
       - "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया फिर से कहेंगे?"
       - "क्या आप हिंदी में बात करना चाहेंगे या अंग्रेज़ी में?"
 limits:
-  max_tokens: 400
+  max_tokens: 150
   temperature: 0.3
   silence_timeout_seconds: 8
   escalation_threshold: 2

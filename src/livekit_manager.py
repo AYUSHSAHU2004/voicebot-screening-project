@@ -1,98 +1,33 @@
 """Set up LiveKit sessions and speak the configured opening greeting."""
 
 import asyncio
-import logging
-from collections.abc import AsyncGenerator, AsyncIterable, Callable
+from collections.abc import Callable
 from contextvars import Token
 
-from livekit import rtc
-from livekit.agents import (
-    Agent,
-    AgentServer,
-    AgentSession,
-    JobContext,
-    ModelSettings,
-    cli,
-    llm,
-    stt,
-)
+from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm
 
 from config.scenario import ScenarioConfig, load_scenario
 from src.conversation_manager import ConversationContext
+from src.llm_processor import PresaleAgent, build_llm
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
 from src.stt_engine import build_stt
 from src.tts_engine import build_tts
 
 
-def handle_transcript_event(
+def record_spoken_assistant(
     context: ConversationContext,
-    event: stt.SpeechEvent,
-    seen_utterance_ids: set[str],
-    transcript_logger: logging.Logger,
+    item: llm.ChatMessage,
+    seen_item_ids: set[str],
 ) -> bool:
-    """Log interim text and store each nonempty final transcript once; return if stored."""
-    if not event.alternatives:
+    """Save a unique assistant transcript item containing text that reached audio playout."""
+    if item.role != "assistant" or item.id in seen_item_ids:
         return False
-    transcript = event.alternatives[0].text.strip()
-    if event.type == stt.SpeechEventType.INTERIM_TRANSCRIPT:
-        if transcript:
-            transcript_logger.debug("Partial transcript: %s", transcript)
+    spoken_text = item.text_content
+    if not spoken_text or not spoken_text.strip():
         return False
-    if event.type != stt.SpeechEventType.FINAL_TRANSCRIPT or not transcript:
-        return False
-    speech_data = event.alternatives[0]
-    utterance_index = (speech_data.metadata or {}).get("utterance_idx")
-    utterance_id = (
-        f"{event.request_id}:{utterance_index}"
-        if utterance_index is not None
-        else f"{speech_data.start_time}:{speech_data.end_time}:{transcript}"
-    )
-    if utterance_id in seen_utterance_ids:
-        return False
-    seen_utterance_ids.add(utterance_id)
-    context.add_user_turn(transcript, context.current_language)
+    seen_item_ids.add(item.id)
+    context.add_assistant_turn(spoken_text, context.current_language)
     return True
-
-
-class TranscriptionAgent(Agent):
-    """Agent pipeline that records STT events and suppresses LLM replies."""
-
-    def __init__(
-        self,
-        context: ConversationContext,
-        seen_utterance_ids: set[str],
-        transcript_logger: logging.Logger,
-    ) -> None:
-        """Attach this call's conversation state and transcript deduplication set."""
-        super().__init__(instructions="", llm=None)
-        self.context = context
-        self.seen_utterance_ids = seen_utterance_ids
-        self.transcript_logger = transcript_logger
-
-    async def stt_node(
-        self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
-    ) -> AsyncGenerator[stt.SpeechEvent, None]:
-        """Observe interim/final recognition events before forwarding them to LiveKit."""
-        async for event in Agent.default.stt_node(self, audio, model_settings):
-            handle_transcript_event(
-                self.context, event, self.seen_utterance_ids, self.transcript_logger
-            )
-            yield event
-
-    def llm_node(
-        self,
-        chat_ctx: llm.ChatContext,
-        tools: list[llm.Tool],
-        model_settings: ModelSettings,
-    ) -> AsyncGenerator[str, None]:
-        """Return an empty text stream so this transcription-only phase never answers."""
-
-        async def no_response() -> AsyncGenerator[str, None]:
-            """Produce no text for the disabled response stage."""
-            if False:
-                yield ""
-
-        return no_response()
 
 
 async def run_call(
@@ -100,6 +35,7 @@ async def run_call(
     scenario: ScenarioConfig | None = None,
     tts_factory: Callable[..., object] = build_tts,
     stt_factory: Callable[..., object] = build_stt,
+    llm_factory: Callable[..., object] = build_llm,
     session_factory: Callable[..., AgentSession] = AgentSession,
 ) -> ConversationContext:
     """Join the caller's room, speak one greeting, and release session resources."""
@@ -125,26 +61,40 @@ async def run_call(
         )
         logger = configure_logging()
         log_token = set_conversation_id(context.conversation_id)
-        seen_utterance_ids: set[str] = set()
+        seen_item_ids: set[str] = set()
+
+        def on_conversation_item_added(event: object) -> None:
+            """Record final assistant text supplied by LiveKit after actual playout."""
+            item = getattr(event, "item", None)
+            if isinstance(item, llm.ChatMessage):
+                record_spoken_assistant(context, item, seen_item_ids)
+
         session = session_factory(
             stt=stt_factory(selected),
             tts=tts_factory("en", selected),
             vad=None,
             turn_detection="stt",
         )
+        session.on("conversation_item_added", on_conversation_item_added)
         await session.start(
-            agent=TranscriptionAgent(context, seen_utterance_ids, logger),
+            agent=PresaleAgent(
+                context,
+                selected,
+                llm_model=llm_factory(selected),
+                transcript_logger=logger,
+            ),
             room=job_ctx.room,
         )
         greeting = selected.languages["en"].greeting
         speech = session.say(greeting)
         await speech.wait_for_playout()
-        context.add_assistant_turn(greeting, "en")
         await caller_left.wait()
         return context
     finally:
         if log_token is not None:
             reset_conversation_id(log_token)
+        if session is not None:
+            session.off("conversation_item_added", on_conversation_item_added)
         job_ctx.room.off("participant_disconnected", on_participant_disconnected)
         if session is not None:
             await session.aclose()

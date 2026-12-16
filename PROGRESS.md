@@ -199,3 +199,19 @@ Built:
 
 Verified: `.venv\\Scripts\\python.exe -m pytest` (34 passed); Ruff check and format check pass.
 Not yet verified live: ten spoken sentences appear as final transcripts once each in LiveKit.
+
+## Phase 8: the bot replies (2026-12-17)
+
+Built:
+- `src/llm_processor.py`: `build_llm()` uses the selected scenario's temperature and token limit;
+  `PresaleAgent` seeds LiveKit chat context from saved turns and applies a temporary CallSathi prompt.
+- Set the presale token limit to 150 with temperature 0.3.
+- `src/livekit_manager.py`: connects the LLM to the existing STT/TTS session and records each unique
+  assistant transcript after playout. Installed LiveKit 1.9.3 source confirms interrupted replies
+  provide the synchronized text that actually played.
+- `tests/test_llm.py`: fake LLM verifies earlier user and assistant turns reach the model and the
+  spoken response is saved once. Session tests cover assistant recording and interruption text.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (37 passed); Ruff check and format check pass.
+Live check passed (2026-12-17): user completed the 10-turn English call and confirmed the bot
+recalled the fact from turn 2 when asked at turn 9. Phase 8 is complete.

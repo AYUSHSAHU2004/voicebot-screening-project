@@ -1,0 +1,143 @@
+"""Load and validate scenario-specific CallSathi configuration."""
+
+import os
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+CONFIG_DIR = Path(__file__).resolve().parent
+SCENARIOS_DIR = CONFIG_DIR / "scenarios"
+DEFAULT_SCENARIO = "presale"
+
+
+class ScenarioConfigError(ValueError):
+    """Raised when a scenario name or its YAML configuration is invalid."""
+
+
+class StrictModel(BaseModel):
+    """Base for scenario models that reject unknown configuration keys."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class OutOfScopeTopic(StrictModel):
+    """A banned topic, its matching phrases, and localized redirect lines."""
+
+    topic: str = Field(min_length=1)
+    trigger_phrases: list[str] = Field(min_length=1)
+    redirects: dict[str, str]
+
+
+class QualificationField(StrictModel):
+    """A lead detail to collect, with its position in the qualification flow."""
+
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    order: int = Field(ge=1)
+
+
+class LanguageConfig(StrictModel):
+    """Speech settings and bot lines for one language."""
+
+    code: str = Field(min_length=2)
+    voice: str = Field(min_length=1)
+    pace: float = Field(gt=0)
+    greeting: str = Field(min_length=1)
+    fallback_lines: list[str] = Field(min_length=1)
+
+    @field_validator("greeting")
+    @classmethod
+    def greeting_not_blank(cls, value: str) -> str:
+        """Reject greetings containing only whitespace."""
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+    @field_validator("voice")
+    @classmethod
+    def voice_not_blank(cls, value: str) -> str:
+        """Reject a voice containing only whitespace."""
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+
+class ScenarioLimits(StrictModel):
+    """Runtime bounds for an individual scenario."""
+
+    max_tokens: int = Field(gt=0)
+    temperature: float = Field(ge=0, le=2)
+    silence_timeout_seconds: float = Field(gt=0)
+    escalation_threshold: int = Field(ge=1)
+
+
+class ScenarioConfig(StrictModel):
+    """Complete configuration for one business scenario."""
+
+    scenario: str = Field(min_length=1)
+    company: str = Field(min_length=1)
+    product: str = Field(min_length=1)
+    prompt_file: str = Field(min_length=1)
+    allowed_topics: list[str] = Field(min_length=1)
+    out_of_scope: list[OutOfScopeTopic]
+    qualification_fields: list[QualificationField]
+    languages: dict[str, LanguageConfig] = Field(min_length=1)
+    limits: ScenarioLimits
+
+    @field_validator("scenario")
+    @classmethod
+    def scenario_is_known(cls, value: str) -> str:
+        """Only accept one of the three planned scenario names."""
+        if value not in {"presale", "sales", "marketing"}:
+            raise ValueError("must be presale, sales, or marketing")
+        return value
+
+    @model_validator(mode="after")
+    def language_voice_codes_match(self) -> "ScenarioConfig":
+        """Ensure each configured voice speaker name identifies its language code."""
+        for language, settings in self.languages.items():
+            language_code = settings.code.split("-", maxsplit=1)[0].lower()
+            if language.lower() != language_code:
+                raise ValueError(
+                    f"languages.{language}.code must start with language key {language!r}"
+                )
+            if f"_{language_code}_" not in settings.voice.lower():
+                raise ValueError(
+                    f"languages.{language}.voice speaker does not match code {settings.code!r}"
+                )
+        return self
+
+
+def _error_location(error: dict[str, object]) -> str:
+    """Render a Pydantic error location as a dotted field path."""
+    location = ".".join(str(part) for part in error["loc"])
+    return location or "languages"
+
+
+def load_scenario(
+    scenario: str | None = None, scenarios_dir: Path | str = SCENARIOS_DIR
+) -> ScenarioConfig:
+    """Load SCENARIO's YAML file, defaulting to presale, with file and field errors."""
+    selected = scenario if scenario is not None else os.environ.get("SCENARIO", DEFAULT_SCENARIO)
+    directory = Path(scenarios_dir)
+    path = directory / f"{selected}_config.yaml"
+    if selected not in {"presale", "sales", "marketing"}:
+        raise ScenarioConfigError(f"{path}: field scenario: unknown scenario {selected!r}")
+    if not path.is_file():
+        raise ScenarioConfigError(f"{path}: field file: scenario config file is missing")
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ScenarioConfigError(f"{path}: field YAML: {exc}") from None
+    try:
+        config = ScenarioConfig.model_validate(raw)
+    except ValidationError as exc:
+        details = "; ".join(f"{_error_location(error)}: {error['msg']}" for error in exc.errors())
+        raise ScenarioConfigError(f"{path}: field {details}") from None
+    prompt_path = directory.parent / config.prompt_file
+    if not prompt_path.is_file():
+        raise ScenarioConfigError(
+            f"{path}: field prompt_file: prompt file {config.prompt_file!r} does not exist"
+        )
+    return config

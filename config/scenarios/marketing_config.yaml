@@ -1,0 +1,33 @@
+scenario: marketing
+company: YOUR_COMPANY
+product: YOUR_PRODUCT
+prompt_file: prompts/marketing.md
+allowed_topics: [YOUR_ALLOWED_TOPIC]
+out_of_scope:
+  - topic: YOUR_OUT_OF_SCOPE_TOPIC
+    trigger_phrases: [YOUR_TRIGGER_PHRASE]
+    redirects:
+      en: "I can help with YOUR_PRODUCT."
+      hi: "मैं YOUR_PRODUCT के बारे में मदद कर सकती हूँ।"
+qualification_fields:
+  - name: YOUR_LEAD_FIELD
+    description: YOUR_FIELD_DESCRIPTION
+    order: 1
+languages:
+  en:
+    code: en-IN
+    voice: placeholder_en_voice
+    pace: 1.0
+    greeting: "Hello, welcome to YOUR_PRODUCT. How can I help you?"
+    fallback_lines: ["Could you please repeat that?"]
+  hi:
+    code: hi-IN
+    voice: placeholder_hi_voice
+    pace: 1.0
+    greeting: "नमस्ते, YOUR_PRODUCT में आपका स्वागत है। मैं आपकी कैसे मदद कर सकती हूँ?"
+    fallback_lines: ["माफ़ कीजिए, क्या आप कृपया फिर से कहेंगे?"]
+limits:
+  max_tokens: 300
+  temperature: 0.3
+  silence_timeout_seconds: 8
+  escalation_threshold: 2

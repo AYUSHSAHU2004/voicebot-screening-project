@@ -1,0 +1,111 @@
+"""Tests for scenario YAML loading and startup validation."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from config.scenario import ScenarioConfigError, load_scenario
+from src.main import main
+
+SCENARIO_FILES = Path(__file__).resolve().parents[1] / "config" / "scenarios"
+
+
+@pytest.fixture(autouse=True)
+def scenario_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep scenario selection independent from the user's environment."""
+    monkeypatch.delenv("SCENARIO", raising=False)
+
+
+@pytest.mark.parametrize("scenario", ["presale", "sales", "marketing"])
+def test_all_scenario_files_load(scenario: str) -> None:
+    """Each committed scenario file validates and resolves its prompt file."""
+    config = load_scenario(scenario)
+    assert config.scenario == scenario
+
+
+def test_defaults_to_presale() -> None:
+    """Presale is selected when SCENARIO is unset."""
+    assert load_scenario().scenario == "presale"
+
+
+def test_reads_scenario_environment_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SCENARIO environment variable selects its corresponding config."""
+    monkeypatch.setenv("SCENARIO", "sales")
+    assert load_scenario().scenario == "sales"
+
+
+def test_startup_loads_scenario(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The application entry point validates scenario configuration on startup."""
+    monkeypatch.setenv("SCENARIO", "unknown")
+    with pytest.raises(ScenarioConfigError, match="unknown_config.yaml.*scenario"):
+        main()
+
+
+def test_unknown_scenario_names_file_and_field() -> None:
+    """An unsupported scenario fails with the attempted filename and scenario field."""
+    with pytest.raises(ScenarioConfigError) as exc_info:
+        load_scenario("unknown")
+    message = str(exc_info.value)
+    assert "unknown_config.yaml" in message
+    assert "scenario" in message
+
+
+def _prepare_config(tmp_path: Path) -> tuple[Path, dict[str, object]]:
+    """Copy a valid presale config and its prompt into an isolated config tree."""
+    config_root = tmp_path / "config"
+    scenarios_dir = config_root / "scenarios"
+    scenarios_dir.mkdir(parents=True)
+    shutil.copyfile(SCENARIO_FILES / "presale_config.yaml", scenarios_dir / "presale_config.yaml")
+    source_prompt = SCENARIO_FILES.parent / "prompts" / "presale.md"
+    prompt_dir = config_root / "prompts"
+    prompt_dir.mkdir()
+    shutil.copyfile(source_prompt, prompt_dir / "presale.md")
+    config_path = scenarios_dir / "presale_config.yaml"
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    return scenarios_dir, raw
+
+
+def _write_config(scenarios_dir: Path, raw: dict[str, object]) -> None:
+    """Write an edited scenario fixture without involving the real configuration."""
+    (scenarios_dir / "presale_config.yaml").write_text(
+        yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+
+
+def test_missing_prompt_names_config_file_and_field(tmp_path: Path) -> None:
+    """A missing prompt file is attributed to its scenario's prompt_file field."""
+    scenarios_dir, raw = _prepare_config(tmp_path)
+    (scenarios_dir.parent / "prompts" / "presale.md").unlink()
+    with pytest.raises(ScenarioConfigError) as exc_info:
+        load_scenario("presale", scenarios_dir)
+    message = str(exc_info.value)
+    assert "presale_config.yaml" in message
+    assert "prompt_file" in message
+
+
+@pytest.mark.parametrize("field", ["voice", "greeting"])
+def test_language_missing_required_field_names_file_and_field(tmp_path: Path, field: str) -> None:
+    """A language without a voice or greeting reports its exact YAML field."""
+    scenarios_dir, raw = _prepare_config(tmp_path)
+    del raw["languages"]["en"][field]
+    _write_config(scenarios_dir, raw)
+    with pytest.raises(ScenarioConfigError) as exc_info:
+        load_scenario("presale", scenarios_dir)
+    message = str(exc_info.value)
+    assert "presale_config.yaml" in message
+    assert f"languages.en.{field}" in message
+
+
+def test_speaker_language_mismatch_names_file_and_field(tmp_path: Path) -> None:
+    """A speaker whose language suffix disagrees with its language code is rejected."""
+    scenarios_dir, raw = _prepare_config(tmp_path)
+    raw["languages"]["en"]["voice"] = "simran_hi_conversation"
+    _write_config(scenarios_dir, raw)
+    with pytest.raises(ScenarioConfigError) as exc_info:
+        load_scenario("presale", scenarios_dir)
+    message = str(exc_info.value)
+    assert "presale_config.yaml" in message
+    assert "languages" in message
+    assert "languages.en.voice" in message

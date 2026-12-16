@@ -118,3 +118,25 @@ Verified: Ruff check and format clean on the whole repo. pytest: 17 passed (fake
 by default and ran with `--run-live`, then deleted. `python -m src.main` exits 0 (does nothing yet).
 `python -m config.settings` with the real .env: "Settings OK", no values printed.
 Not verified: deleting a key from the real .env by hand (covered by tests on temporary files).
+
+## Phase 4: scenario config (2026-12-16)
+
+Built:
+- `config/scenario.py`: one strict Pydantic schema for scenario names, company/product, prompt path,
+  allowed and banned topics, qualification fields, language voice/greeting/fallback settings, and limits.
+- `load_scenario()` selects `SCENARIO`, defaults to presale, and reports the config filename and field
+  for unknown scenarios, malformed/missing fields, missing prompt files, and speaker-language mismatch.
+- `src/main.py` calls the loader at startup, so invalid scenario configuration prevents application startup.
+- Three YAML configs and three prompt files. Presale uses CallSathi, the selected Simran English and
+  Hindi voices, bilingual greetings, ordered lead fields and bounded runtime settings. Sales and
+  marketing are valid placeholders for Phase 17.
+- `tests/test_scenario_config.py`: file loading, default and environment selection, startup validation,
+  and each requested failure with file/field checks. Added PyYAML to `requirements.txt`.
+
+Decisions:
+- Prompt paths are relative to `config/`, keeping each scenario YAML portable within this project.
+- The presale prompt sets the aap, Devanagari and feminine Hindi voice rules. Spoken lines and redirects
+  remain in YAML.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (28 passed); `.venv\\Scripts\\python.exe -m ruff check .`
+and `.venv\\Scripts\\python.exe -m ruff format --check .` both pass.

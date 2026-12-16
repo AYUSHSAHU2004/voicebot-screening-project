@@ -1,1 +1,80 @@
-"""Holds one call's ConversationContext: history, language, lead details and booking state."""
+"""Per-call conversation state and JSON export."""
+
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+
+
+def _now() -> datetime:
+    """Return the current timezone-aware UTC timestamp."""
+    return datetime.now(UTC)
+
+
+@dataclass
+class ConversationContext:
+    """State owned by one conversation, including its turns and language changes."""
+
+    conversation_id: str
+    current_language: str = "en"
+    language_history: list[dict[str, str]] = field(default_factory=list)
+    user_intent: str | None = None
+    entities_extracted: dict[str, object] = field(default_factory=dict)
+    conversation_history: list[dict[str, str]] = field(default_factory=list)
+    scenario: str = "presale"
+    conversation_start_time: datetime = field(default_factory=_now)
+    turn_count: int = 0
+    sentiment: str | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the required initial language code."""
+        if self.current_language not in {"en", "hi"}:
+            raise ValueError("current_language must be 'en' or 'hi'")
+
+    def add_user_turn(self, content: str, language: str | None = None) -> None:
+        """Append a caller turn and increment the caller-only turn counter."""
+        turn_language = language or self.current_language
+        self._validate_language(turn_language)
+        self.conversation_history.append(self._turn("user", content, turn_language))
+        self.turn_count += 1
+
+    def add_assistant_turn(self, content: str, language: str | None = None) -> None:
+        """Append an assistant turn without changing the caller turn counter."""
+        turn_language = language or self.current_language
+        self._validate_language(turn_language)
+        self.conversation_history.append(self._turn("assistant", content, turn_language))
+
+    def record_language_switch(self, language: str) -> None:
+        """Record the switch and update the language used for subsequent turns."""
+        self._validate_language(language)
+        if language == self.current_language:
+            return
+        self.language_history.append(
+            {
+                "from": self.current_language,
+                "to": language,
+                "timestamp": _now().isoformat(),
+            }
+        )
+        self.current_language = language
+
+    def export_json(self, indent: int | None = 2) -> str:
+        """Serialize all ten context fields to JSON with ISO-8601 timestamps."""
+        payload = asdict(self)
+        payload["conversation_start_time"] = self.conversation_start_time.isoformat()
+        return json.dumps(payload, ensure_ascii=False, indent=indent)
+
+    @staticmethod
+    def _validate_language(language: str) -> None:
+        """Reject any conversation language other than English or Hindi."""
+        if language not in {"en", "hi"}:
+            raise ValueError("language must be 'en' or 'hi'")
+
+    @staticmethod
+    def _turn(role: str, content: str, language: str) -> dict[str, str]:
+        """Create a history item with the required role, content, language and timestamp."""
+        return {
+            "role": role,
+            "content": content,
+            "language": language,
+            "timestamp": _now().isoformat(),
+        }

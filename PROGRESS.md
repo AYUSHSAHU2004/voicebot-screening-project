@@ -140,3 +140,16 @@ Decisions:
 
 Verified: `.venv\\Scripts\\python.exe -m pytest` (28 passed); `.venv\\Scripts\\python.exe -m ruff check .`
 and `.venv\\Scripts\\python.exe -m ruff format --check .` both pass.
+
+## Phase 5: conversation state and app logging (2026-12-16)
+
+Built:
+- `src/conversation_manager.py`: `ConversationContext` with exactly the ten requested fields, isolated
+  mutable defaults, caller-only turn counting, validated `en`/`hi` language switches, and JSON export.
+  Each conversation history item has role, content, language and an ISO-8601 timestamp.
+- `src/logging_setup.py`: JSON log formatter with timestamp, level, message and conversation ID; the ID
+  is carried in a `ContextVar` and can be bound/reset around each call.
+- `tests/test_conversation_manager.py`: validates the exported shape and verifies concurrent async calls
+  keep separate history and log identifiers.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (30 passed); Ruff check and format check both pass.

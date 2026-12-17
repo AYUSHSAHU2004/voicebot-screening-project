@@ -244,7 +244,7 @@ def test_call_end_waits_for_audit_tasks_within_grace_period() -> None:
     )
 
 
-def test_run_call_reply_starts_before_background_audit() -> None:
+def test_run_call_reply_starts_before_background_audit(tmp_path: Path) -> None:
     """The completed assistant transcript starts an audit after reply speech has begun."""
     scenario = load_scenario("presale")
     order: list[str] = []
@@ -353,6 +353,7 @@ def test_run_call_reply_starts_before_background_audit() -> None:
             stt_factory=lambda *_args: object(),
             llm_factory=lambda *_args: model,
             session_factory=FakeSession,
+            record_dir=tmp_path / "logs",
         )
 
     context = asyncio.run(run_fake_call())

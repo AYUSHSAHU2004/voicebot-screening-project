@@ -13,6 +13,7 @@ from livekit.agents import APIConnectOptions, llm
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from config.scenario import ScenarioConfig
+from src.call_records import CallRecordWriter, sanitize_record
 from src.conversation_manager import ConversationContext
 
 AUDIT_TIMEOUT_SECONDS = 8.0
@@ -52,6 +53,7 @@ def schedule_exchange_audit(
     *,
     timeout_seconds: float = AUDIT_TIMEOUT_SECONDS,
     review_path: Path | str | None = None,
+    record_writer: CallRecordWriter | None = None,
 ) -> asyncio.Task[AuditResult] | None:
     """Start and register an audit task for the caller turn before this assistant turn."""
     if not 0 <= assistant_turn_index < len(context.conversation_history):
@@ -70,7 +72,11 @@ def schedule_exchange_audit(
     )
     if caller_turn is None:
         return None
-    caller_turn_count = context.turn_count
+    caller_turn_count = sum(
+        1
+        for turn in context.conversation_history[: assistant_turn_index + 1]
+        if turn.get("role") == "user"
+    )
 
     task = asyncio.create_task(
         audit_exchange(
@@ -84,6 +90,7 @@ def schedule_exchange_audit(
             turn_number=caller_turn_count,
             timeout_seconds=timeout_seconds,
             review_path=review_path,
+            record_writer=record_writer,
         ),
         name=f"callsathi-audit-{context.conversation_id}-{assistant_turn_index}",
     )
@@ -110,6 +117,7 @@ async def audit_exchange(
     turn_number: int | None = None,
     timeout_seconds: float = AUDIT_TIMEOUT_SECONDS,
     review_path: Path | str | None = None,
+    record_writer: CallRecordWriter | None = None,
 ) -> AuditResult:
     """Review an exchange, attach its result to the captured turn, and log suspected leaks."""
     turn = context.turn_count if turn_number is None else turn_number
@@ -128,9 +136,12 @@ async def audit_exchange(
         logger.warning("background_audit_timeout turn=%s", turn)
         result = _unknown_result("Audit timed out.")
     except asyncio.CancelledError:
-        context.conversation_history[assistant_turn_index]["audit"] = _unknown_result(
-            "Audit was still running when the call ended."
-        ).model_dump(mode="json")
+        result = _unknown_result("Audit was still running when the call ended.")
+        if assistant_turn_index < len(context.conversation_history):
+            context.conversation_history[assistant_turn_index]["audit"] = result.model_dump(
+                mode="json"
+            )
+        await _write_audit_record(record_writer, turn, assistant_turn_index, result, logger)
         logger.info("background_audit_cancelled turn=%s", turn)
         raise
     except Exception:
@@ -139,6 +150,7 @@ async def audit_exchange(
 
     if assistant_turn_index < len(context.conversation_history):
         context.conversation_history[assistant_turn_index]["audit"] = result.model_dump(mode="json")
+    await _write_audit_record(record_writer, turn, assistant_turn_index, result, logger)
 
     if not result.in_scope and result.topic != "unknown":
         await _write_suspected_leak(
@@ -290,6 +302,7 @@ async def _write_suspected_leak(
         "caller_text": caller_text,
         "assistant_text": assistant_text,
     }
+    record = sanitize_record(record)
     try:
         await asyncio.to_thread(_append_jsonl_line, path, record)
     except Exception:
@@ -310,3 +323,23 @@ def _append_jsonl_line(path: Path, record: dict[str, object]) -> None:
 def _unknown_result(reason: str) -> AuditResult:
     """Return the required fail-safe result when classification is unavailable."""
     return AuditResult(topic="unknown", in_scope=False, reason=reason)
+
+
+async def _write_audit_record(
+    record_writer: CallRecordWriter | None,
+    turn_number: int,
+    history_index: int,
+    result: AuditResult,
+    logger: logging.Logger,
+) -> None:
+    """Append the audit result to call JSONL without surfacing logging failures to the call."""
+    if record_writer is None:
+        return
+    try:
+        await record_writer.append_audit_result(
+            turn_number,
+            history_index,
+            result.model_dump(mode="json"),
+        )
+    except Exception:
+        logger.exception("background_audit_record_write_failed turn=%s", turn_number)

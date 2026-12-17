@@ -613,6 +613,68 @@ Verified: Ruff check and format clean; pytest 264 passed, 3 live skipped. `pytho
 on the real (empty) logs/ prints "No calls found" and exits 0.
 Not verified: a report on real calls checked against a hand count of two calls (the phase's Done when).
 
+## Phase 25: silence and unclear speech (2026-12-18)
+
+Found in the 1.9.3 source first:
+- `AgentSession(user_away_timeout=...)` runs its timer only while the caller and the bot are both
+  "listening" (cancelled while the bot speaks or thinks, held while tools run), fires "away" once,
+  and stays away until the caller speaks or `reset_away_timer()` moves them back to "listening",
+  which restarts the full timeout. So each "away" is one silent period; no timer of our own.
+- Sarvam STTRealtime sends START_OF_SPEECH and, with `turn_detection="stt"`, that sets the caller to
+  "speaking", so a caller mid-sentence is not marked away even with `vad=None`.
+- An empty transcript never reaches `on_user_turn_completed` (audio_recognition.py drops it), so
+  the "empty" case we can see is punctuation or spaces only.
+
+Built:
+- `config/scenario.py` and all three YAML files: new `caller_handling` block with `silence_prompts`
+  (two lines), `silence_goodbye`, `unclear_repeat`, `other_language_offer` (English and Hindi,
+  feminine Hindi verbs, आप), plus caller word lists `filler_words`, `yes_words`, `no_words` (en, hi,
+  roman_hi). It replaces the unused `languages.<lang>.fallback_lines` placeholder from Phase 4;
+  `tests/test_scenario_config.py` now checks the new Hindi lines for polite pronouns instead.
+  "yes"/"no" are quoted in YAML because PyYAML reads them as booleans.
+- `src/silence_handler.py` `SilenceHandler`: on "away", says prompt 1, then prompt 2, each
+  interruptible and followed by `reset_away_timer()`; on the third, says the goodbye with
+  `allow_interruptions=False` and ends the call with reason `silence`. Caller state "speaking" or a
+  final transcript with words resets the count. If "away" arrives while the bot is not listening
+  or the caller is no longer away, it says nothing and just restarts the timer. Counters and the
+  task live in the call's runtime state.
+- `src/livekit_manager.py`: passes `user_away_timeout=limits.silence_timeout_seconds` (8 s) to
+  AgentSession, subscribes the handler to `user_state_changed` and `user_input_transcribed`, and
+  ends the call through a new `end_call(reason)` that sets `ended_reason`.
+- `src/stt_engine.py` `is_unclear_transcript`: unclear = no words, a single letter, or only
+  filler words (runs like "hmmmm" shrink to "hmm"). A single digit and short words such as ok,
+  haan, yes, no, nahi are real answers.
+- `src/llm_processor.py`:
+  - An unclear turn is caught at the start of `handle_user_text`: the first gets `unclear_repeat`,
+    the second in a row gets `other_language_offer` and sets the language question as pending,
+    with the offered language remembered. Both stop the LLM (StopResponse) and save the turn with
+    scope result `unclear`. Any clear turn resets the count.
+  - `process_language_turn` ignores unclear turns, so a mumble cannot use up a pending language
+    question, change the language, or feed lead/booking parsing.
+  - `_resolve_language_preference` accepts yes/no answers to the offer: no keeps the language,
+    yes switches to the offered one (voice and language code together). Naming a language still
+    works as in Phase 13.
+- `docs/ERRORS.md`: started, with seven rows (three silence steps, speech after a prompt, unclear
+  once, unclear twice, empty transcript).
+
+Decisions:
+- One timeout (`limits.silence_timeout_seconds`) for all three silent periods, so a silent caller
+  hears the goodbye about 24 s after the bot last spoke.
+- The unclear-turn check runs before the escalation-offer handling, so a mumble after an escalation
+  offer leaves that offer open instead of dropping it.
+
+Tests (`tests/test_silence_and_unclear.py`, 41): a fake session copies LiveKit's away-timer rules
+on a fake clock (no real waiting; slowest test 0.17 s). Full silence sequence in English and Hindi
+(nothing at 7.9 s, prompt at 8 s, goodbye not interruptible, nothing after the end), speech after
+the first prompt, no prompt while speaking or thinking, run_call passing the YAML timeout and
+saving `ended_reason` `silence`, unclear once, unclear twice in English and Hindi with yes/haan/हाँ
+switching voice and language, four ways to decline, a clear turn resetting the count, a mumble
+leaving a pending language question pending, 10 real short answers, 11 unclear inputs, lines in
+every scenario, and docs/ERRORS.md matching the YAML.
+
+Verified: Ruff check and format clean; pytest 305 passed, 3 live skipped.
+Not verified: by voice (the phase's Done when).
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -643,5 +705,8 @@ Not verified: a report on real calls checked against a hand count of two calls (
   every completed turn is there and nothing private is left.
 - [ ] Phase 24: After two real calls, run `python -m src.analytics` and check its numbers against
   a hand count from the two `logs/*.json` files.
+- [ ] Phase 25: By voice in English and Hindi, stay silent through two prompts and the goodbye
+  (confirm the call ends and is saved as `silence`), answer after the first prompt, and mumble once
+  and twice (say yes to the language offer). Listen that no prompt cuts into the bot or the caller.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

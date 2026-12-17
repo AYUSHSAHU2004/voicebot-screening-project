@@ -212,7 +212,6 @@ class LanguageConfig(StrictModel):
     voice: str = Field(min_length=1)
     pace: float = Field(gt=0)
     greeting: str = Field(min_length=1)
-    fallback_lines: list[str] = Field(min_length=1)
     language_preference_question: str = Field(min_length=1)
 
     @field_validator("greeting")
@@ -238,6 +237,18 @@ class LanguageConfig(StrictModel):
         if not value.strip():
             raise ValueError("must not be blank")
         return value
+
+
+class CallerHandlingConfig(StrictModel):
+    """Lines and caller words for silence and unclear speech, in both languages."""
+
+    silence_prompts: list[LocalizedLine] = Field(min_length=1)
+    silence_goodbye: LocalizedLine
+    unclear_repeat: LocalizedLine
+    other_language_offer: LocalizedLine
+    filler_words: LocalizedPhrases
+    yes_words: LocalizedPhrases
+    no_words: LocalizedPhrases
 
 
 class ScenarioLimits(StrictModel):
@@ -269,6 +280,7 @@ class ScenarioConfig(StrictModel):
     turn_handling: TurnHandlingConfig
     language_detection: LanguageDetectionConfig
     escalation: EscalationConfig
+    caller_handling: CallerHandlingConfig
 
     @field_validator("scenario")
     @classmethod

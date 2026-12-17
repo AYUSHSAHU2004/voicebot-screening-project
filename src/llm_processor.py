@@ -33,7 +33,7 @@ from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
 from src.lead_capture import lead_capture_instruction, process_lead_turn, save_lead_values
 from src.scope_validator import InputCheck, OutputCheck, check_input, check_output, normalize_text
-from src.stt_engine import handle_transcript_event
+from src.stt_engine import handle_transcript_event, is_unclear_transcript
 
 _APPROVED_FACTS_TOKEN = "{{APPROVED_FACTS}}"
 _BOUNDARIES_TOKEN = "{{BOUNDARIES}}"
@@ -248,9 +248,13 @@ class PresaleAgent(Agent):
         result: InputCheck | None = None
         user_record_scheduled = False
         try:
-            result = check_input(text, self.scenario)
             context = self.conversation_context
             runtime = context.runtime_state()
+            if is_unclear_transcript(text, self.scenario.caller_handling.filler_words):
+                user_record_scheduled = True
+                await self._handle_unclear_turn(text, turn_ctx, new_message, session)
+            runtime.unclear_turn_streak = 0
+            result = check_input(text, self.scenario)
             triggers = self.scenario.escalation.triggers
             response_phrases: LocalizedPhrases | None = None
             if runtime.awaiting_escalation_response:
@@ -420,6 +424,46 @@ class PresaleAgent(Agent):
                 "scope_gate_failed; allowing the caller turn to reach the LLM"
             )
             return InputCheck(None, "none", False)
+
+    async def _handle_unclear_turn(
+        self,
+        text: str,
+        turn_ctx: llm.ChatContext | None,
+        new_message: llm.ChatMessage | None,
+        session: object | None,
+    ) -> None:
+        """Ask the caller to repeat; on the second unclear turn in a row, offer the other language.
+
+        Always ends by raising StopResponse, so the LLM never answers a mumble.
+        """
+        context = self.conversation_context
+        runtime = context.runtime_state()
+        lines = self.scenario.caller_handling
+        language = context.current_language
+        other_language = "hi" if language == "en" else "en"
+        runtime.unclear_turn_streak += 1
+        if runtime.unclear_turn_streak >= 2 and other_language in self.scenario.languages:
+            runtime.unclear_turn_streak = 0
+            runtime.language_preference_asked = True
+            runtime.awaiting_language_preference = True
+            runtime.offered_language = other_language
+            line = lines.other_language_offer.model_dump()[language]
+            reason = "other_language_offer"
+        else:
+            line = lines.unclear_repeat.model_dump()[language]
+            reason = "repeat_request"
+        self._save_user_turn_record(
+            text, InputCheck(None, "none", False), new_message, scope_result="unclear"
+        )
+        self.transcript_logger.info(
+            "unclear_speech streak=%s action=%s language=%s",
+            runtime.unclear_turn_streak,
+            reason,
+            language,
+        )
+        await self._speak_configured_line(
+            text, line, turn_ctx=turn_ctx, new_message=new_message, session=session
+        )
 
     def _save_user_turn_record(
         self,
@@ -803,6 +847,9 @@ class PresaleAgent(Agent):
     ) -> LanguageDecision:
         """Resolve preference answers, queue YAML prompts, and apply valid language switches."""
         runtime = self.conversation_context.runtime_state()
+        if is_unclear_transcript(text, self.scenario.caller_handling.filler_words):
+            # A mumble must not answer a pending language question or change the language.
+            return LanguageDecision("stay", None, "unclear_speech")
         if runtime.awaiting_escalation_response and self._matches_escalation_phrases(
             text, self.scenario.escalation.triggers.sales_call
         ):
@@ -871,6 +918,15 @@ class PresaleAgent(Agent):
         runtime = context.runtime_state()
         current_language = context.current_language
         selected_language = self._parse_language_preference(text, current_language)
+        offered_language = runtime.offered_language
+        runtime.offered_language = None
+        if selected_language is None and offered_language is not None:
+            # A yes/no answer to "Would it be easier in Hindi?" names no language itself.
+            words = self.scenario.caller_handling
+            if self._matches_escalation_phrases(text, words.no_words):
+                selected_language = current_language
+            elif self._matches_escalation_phrases(text, words.yes_words):
+                selected_language = offered_language
         if self._contains_question(text):
             runtime.pending_question_after_language = text
 

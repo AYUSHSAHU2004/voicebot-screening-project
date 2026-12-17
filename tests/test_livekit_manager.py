@@ -1,7 +1,9 @@
 """Offline tests for the initial LiveKit greeting session."""
 
 import asyncio
+import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -111,7 +113,7 @@ class FakeRoom:
 
 @pytest.mark.parametrize("start_language", ["en", "hi"])
 def test_session_uses_start_language_for_the_whole_call(
-    start_language: str, monkeypatch: pytest.MonkeyPatch
+    start_language: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The startup language selects STT, TTS, the greeting and the LLM reply language."""
     monkeypatch.setenv("START_LANGUAGE", start_language)
@@ -157,6 +159,7 @@ def test_session_uses_start_language_for_the_whole_call(
             stt_factory=stt_factory,
             llm_factory=llm_factory,
             session_factory=session_factory,
+            record_dir=tmp_path / "logs",
         )
     )
 
@@ -175,6 +178,9 @@ def test_session_uses_start_language_for_the_whole_call(
     assert len(context.conversation_history) == 1
     assert context.conversation_history[0]["role"] == "assistant"
     assert context.conversation_history[0]["content"] == scenario.languages[start_language].greeting
+    final_record = tmp_path / "logs" / "test-room.json"
+    assert final_record.exists()
+    assert json.loads(final_record.read_text(encoding="utf-8"))["ended_reason"] == "caller_left"
     assert sessions[0].agent is not None
     assert "Reply only in " not in str(sessions[0].agent.instructions)
 
@@ -259,7 +265,7 @@ def test_spoken_assistant_event_saves_actual_text_once() -> None:
     ]
 
 
-def test_abuse_goodbye_ends_the_livekit_call_after_playout() -> None:
+def test_abuse_goodbye_ends_the_livekit_call_after_playout(tmp_path: Path) -> None:
     """The third abusive turn ends the call only after the configured goodbye is spoken."""
     scenario = load_scenario("presale")
     room = FakeRoom("abuse-room")
@@ -294,6 +300,7 @@ def test_abuse_goodbye_ends_the_livekit_call_after_playout() -> None:
                 stt_factory=lambda *_args: object(),
                 llm_factory=lambda *_args: object(),
                 session_factory=session_factory,
+                record_dir=tmp_path / "logs",
             )
         )
         while not sessions or not sessions[0].started:

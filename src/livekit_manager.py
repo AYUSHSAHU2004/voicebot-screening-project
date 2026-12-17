@@ -5,14 +5,18 @@ import logging
 import os
 from collections.abc import Callable
 from contextvars import Token
+from datetime import UTC, datetime
+from pathlib import Path
 
 from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm
 
 from config.scenario import ScenarioConfig, load_scenario
 from src.audit import schedule_exchange_audit, wait_for_pending_audits
+from src.call_records import CallRecordWriter
 from src.conversation_manager import ConversationContext
 from src.llm_processor import PresaleAgent, build_llm
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
+from src.silence_handler import SilenceHandler
 from src.stt_engine import build_stt
 from src.tts_engine import build_tts
 
@@ -86,6 +90,7 @@ async def run_call(
     stt_factory: Callable[..., object] = build_stt,
     llm_factory: Callable[..., object] = build_llm,
     session_factory: Callable[..., AgentSession] = AgentSession,
+    record_dir: Path | str | None = None,
 ) -> ConversationContext:
     """Join the caller's room, speak one greeting, and release session resources."""
     selected = scenario or load_scenario()
@@ -99,15 +104,28 @@ async def run_call(
     context: ConversationContext | None = None
     logger: logging.Logger | None = None
     agent: PresaleAgent | None = None
+    record_writer: CallRecordWriter | None = None
+    call_start_monotonic: float | None = None
+    ended_reason = "agent_stopped"
 
     def on_participant_disconnected(participant: object) -> None:
         """Wake the call handler when its caller leaves the room."""
+        nonlocal ended_reason
         if getattr(participant, "identity", None) == caller_identity:
+            ended_reason = "caller_left"
             caller_left.set()
 
     job_ctx.room.on("participant_disconnected", on_participant_disconnected)
     session: AgentSession | None = None
+    silence: SilenceHandler | None = None
     log_token: Token[str | None] | None = None
+
+    def end_call(reason: str) -> None:
+        """End the call from inside the session, saving why it ended."""
+        nonlocal ended_reason
+        ended_reason = reason
+        caller_left.set()
+
     try:
         participant = await job_ctx.wait_for_participant()
         caller_identity = participant.identity
@@ -117,20 +135,33 @@ async def run_call(
             scenario=selected.scenario,
         )
         logger = configure_logging()
+        call_start_monotonic = asyncio.get_running_loop().time()
+        logs_directory = (
+            Path(record_dir)
+            if record_dir is not None
+            else Path(__file__).resolve().parents[1] / "logs"
+        )
+        record_writer = CallRecordWriter(context, logs_directory, logger)
         log_token = set_conversation_id(context.conversation_id)
         seen_item_ids: set[str] = set()
 
         def on_conversation_item_added(event: object) -> None:
             """Record each turn, then schedule its audit after assistant speech completes."""
+            nonlocal ended_reason
             item = getattr(event, "item", None)
             if isinstance(item, llm.ChatMessage):
                 previous_history_length = len(context.conversation_history)
                 record_conversation_item(context, item, seen_item_ids, logger)
+                if item.role == "user":
+                    user_index = context.latest_turn_index("user", item.text_content or "")
+                    if user_index is not None and record_writer is not None:
+                        record_writer.schedule_turn(user_index)
                 if (
                     item.role == "assistant"
                     and item.text_content
                     and context.runtime_state().end_call_after_reply
                 ):
+                    ended_reason = "abusive_goodbye"
                     caller_left.set()
                 if (
                     item.role == "assistant"
@@ -143,20 +174,28 @@ async def run_call(
                         agent.llm_model,
                         selected,
                         logger,
+                        record_writer=record_writer,
                     )
+                    if record_writer is not None:
+                        record_writer.schedule_turn(len(context.conversation_history) - 1)
 
         session = session_factory(
             stt=stt_factory(selected),
             tts=tts_factory(initial_language, selected),
             vad=None,
             turn_handling=selected.turn_handling.model_dump(),
+            user_away_timeout=selected.limits.silence_timeout_seconds,
         )
         session.on("conversation_item_added", on_conversation_item_added)
+        silence = SilenceHandler(context, selected, session, end_call, logger)
+        session.on("user_state_changed", silence.on_user_state_changed)
+        session.on("user_input_transcribed", silence.on_user_input_transcribed)
         agent = PresaleAgent(
             context,
             selected,
             llm_model=llm_factory(selected),
             transcript_logger=logger,
+            call_record_writer=record_writer,
         )
         await session.start(
             agent=agent,
@@ -170,11 +209,26 @@ async def run_call(
     finally:
         if session is not None:
             session.off("conversation_item_added", on_conversation_item_added)
+            if silence is not None:
+                session.off("user_state_changed", silence.on_user_state_changed)
+                session.off("user_input_transcribed", silence.on_user_input_transcribed)
+                await silence.aclose()
         if context is not None and logger is not None:
             try:
                 await wait_for_pending_audits(context, logger)
             except Exception:
                 logger.exception("background_audit_drain_failed")
+            if record_writer is not None:
+                try:
+                    end_time = datetime.now(UTC)
+                    duration = (
+                        max(0.0, asyncio.get_running_loop().time() - call_start_monotonic)
+                        if call_start_monotonic is not None
+                        else 0.0
+                    )
+                    await record_writer.finalize(end_time, duration, ended_reason)
+                except Exception:
+                    logger.exception("call_record_finalize_failed")
         if log_token is not None:
             reset_conversation_id(log_token)
         job_ctx.room.off("participant_disconnected", on_participant_disconnected)

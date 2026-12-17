@@ -5,6 +5,8 @@ import logging
 from contextvars import ContextVar, Token
 from datetime import UTC, datetime
 
+from src.call_records import mask_sensitive_text
+
 conversation_id_var: ContextVar[str | None] = ContextVar("conversation_id", default=None)
 
 
@@ -16,8 +18,12 @@ class JsonFormatter(logging.Formatter):
         entry = {
             "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
-            "message": record.getMessage(),
-            "conversation_id": conversation_id_var.get(),
+            "message": mask_sensitive_text(record.getMessage()),
+            "conversation_id": (
+                mask_sensitive_text(conversation_id)
+                if (conversation_id := conversation_id_var.get()) is not None
+                else None
+            ),
         }
         return json.dumps(entry, ensure_ascii=False)
 

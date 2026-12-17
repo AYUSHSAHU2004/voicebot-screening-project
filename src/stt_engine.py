@@ -1,12 +1,50 @@
 """Build Sarvam realtime speech recognition for the selected scenario."""
 
 import logging
+import re
+import unicodedata
 
 from livekit.agents import stt
 from livekit.plugins import sarvam
 
-from config.scenario import ScenarioConfig, load_scenario
+from config.scenario import LocalizedPhrases, ScenarioConfig, load_scenario
 from src.conversation_manager import ConversationContext
+
+_REPEATED_CHARACTER = re.compile(r"(.)\1{2,}")
+
+
+def _speech_tokens(text: str) -> list[str]:
+    """Split text into case-folded words of letters, marks and digits; drop punctuation.
+
+    Runs of three or more of the same character shrink to two, so "hmmmm" matches "hmm".
+    """
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    kept = "".join(
+        character if unicodedata.category(character)[0] in {"L", "M", "N"} else " "
+        for character in normalized
+    )
+    return [_REPEATED_CHARACTER.sub(r"\1\1", token) for token in kept.split()]
+
+
+def is_unclear_transcript(text: str, filler_words: LocalizedPhrases) -> bool:
+    """Return whether a caller turn holds nothing understandable.
+
+    Unclear means: no words at all (only punctuation or spaces), a single letter, or only
+    filler words from the scenario YAML. A single digit is a real answer ("5" staff), and
+    short words such as "ok", "haan", "yes", "no" and "nahi" are real answers too.
+    """
+    tokens = _speech_tokens(text)
+    if not tokens:
+        return True
+    joined = "".join(tokens)
+    if len(joined) == 1 and not joined.isdecimal():
+        return True
+    fillers = {
+        token
+        for phrase in (*filler_words.en, *filler_words.hi, *filler_words.roman_hi)
+        for token in _speech_tokens(phrase)
+    }
+    return all(token in fillers for token in tokens)
 
 
 def build_stt(scenario: ScenarioConfig | None = None) -> sarvam.STTRealtime:

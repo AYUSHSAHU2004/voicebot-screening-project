@@ -39,13 +39,22 @@ class _ConversationRuntime:
     pending_booking_slot_id: int | None = None
     confirmed_booking_slot_id: int | None = None
     booking_references: set[str] = field(default_factory=set)
+    latest_booking_reference: str | None = None
     audit_tasks: set[asyncio.Task[Any]] = field(default_factory=set)
+    recording_tasks: set[asyncio.Task[Any]] = field(default_factory=set)
+    scheduled_record_turn_indices: set[int] = field(default_factory=set)
+    written_record_turn_indices: set[int] = field(default_factory=set)
     consecutive_out_of_scope_turns: int = 0
     escalation_offer_used: bool = False
     awaiting_escalation_response: bool = False
     escalation_booking_active: bool = False
     abusive_turn_count: int = 0
     end_call_after_reply: bool = False
+    silence_prompts_given: int = 0
+    silence_goodbye_started: bool = False
+    silence_task: asyncio.Task[Any] | None = None
+    unclear_turn_streak: int = 0
+    offered_language: str | None = None
 
 
 @dataclass
@@ -107,6 +116,25 @@ class ConversationContext:
                 turn["caller_interrupted"] = caller_interrupted
                 return True
         return False
+
+    def update_latest_turn_metadata(
+        self, role: str, content: str, metadata: dict[str, object]
+    ) -> int | None:
+        """Update and return the newest matching history item's index."""
+        for index in range(len(self.conversation_history) - 1, -1, -1):
+            turn = self.conversation_history[index]
+            if turn.get("role") == role and turn.get("content") == content:
+                turn.update(metadata)
+                return index
+        return None
+
+    def latest_turn_index(self, role: str, content: str | None = None) -> int | None:
+        """Return the newest matching turn index without changing conversation history."""
+        for index in range(len(self.conversation_history) - 1, -1, -1):
+            turn = self.conversation_history[index]
+            if turn.get("role") == role and (content is None or turn.get("content") == content):
+                return index
+        return None
 
     def record_language_switch(self, language: str) -> None:
         """Record the switch and update the language used for subsequent turns."""

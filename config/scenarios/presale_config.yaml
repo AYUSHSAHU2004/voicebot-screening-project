@@ -556,18 +556,12 @@ languages:
     pace: 1.0
     greeting: "Hello, welcome to CallSathi. I’m Simran. How can I help you with your business calls today?"
     language_preference_question: "Would you prefer English or Hindi?"
-    fallback_lines:
-      - "I’m sorry, I didn’t catch that. Could you please say it again?"
-      - "Would you like to continue in English or Hindi?"
   hi:
     code: hi-IN
     voice: simran_hi_conversation
     pace: 1.0
     greeting: "नमस्ते, CallSathi में आपका स्वागत है। मैं सिमरन हूँ। आज आपके business calls के लिए मैं आपकी कैसे मदद कर सकती हूँ?"
     language_preference_question: "आप English में बात करना चाहेंगे या Hindi में?"
-    fallback_lines:
-      - "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया इसे दोहरा सकते हैं?"
-      - "क्या आप हिंदी में बात करना चाहेंगे या अंग्रेज़ी में?"
 limits:
   max_tokens: 150
   temperature: 0.3
@@ -815,3 +809,34 @@ booking:
     booking_reference:
       en: "Your booking reference is {reference}. I’ll repeat it once: {reference}."
       hi: "आपकी booking reference {reference} है। मैं इसे एक बार दोहरा रही हूँ: {reference}।"
+caller_handling:
+  # Said in order after each limits.silence_timeout_seconds of silence; then silence_goodbye.
+  silence_prompts:
+    - en: "Are you still there?"
+      hi: "क्या आप अभी भी लाइन पर हैं?"
+    - en: "Hello? I’m still here whenever you’re ready."
+      hi: "हेलो? जब भी आप तैयार हों, मैं यहीं हूँ।"
+  silence_goodbye:
+    en: "I haven’t heard anything for a while, so I’ll end the call now. Thank you for your time. Goodbye!"
+    hi: "काफ़ी देर से आपकी आवाज़ नहीं आई, इसलिए मैं अभी call समाप्त कर रही हूँ। आपके समय के लिए धन्यवाद। नमस्ते!"
+  unclear_repeat:
+    en: "I’m sorry, I didn’t catch that. Could you please say it again?"
+    hi: "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया इसे दोहरा सकते हैं?"
+  # Said on the second unclear turn in a row, offering the other language.
+  other_language_offer:
+    en: "Would it be easier to talk in Hindi? Just say yes, or keep going in English."
+    hi: "क्या आपके लिए English में बात करना आसान रहेगा? आप हाँ कह सकते हैं, या हिंदी में बात जारी रख सकते हैं।"
+  # A turn made only of these words (or empty, or one character) is unclear speech.
+  filler_words:
+    en: [um, umm, uh, uhh, hm, hmm, mm, mmm, er, erm, ah, eh, huh]
+    hi: [अं, अम, अम्म, उम, उम्म, हम्म, हम्, ऊं, आं, एं, ह्म]
+    roman_hi: [hmm, umm, uh, aan]
+  # Answers to other_language_offer. Short answers like these are never unclear speech.
+  yes_words:
+    en: ["yes", "yeah", "yep", "ok", "okay", "sure", "please"]
+    hi: [हाँ, हां, जी, जी हाँ, ठीक है, हाँ जी]
+    roman_hi: [haan, han, ha, ji, ji haan, theek hai, thik hai, haanji]
+  no_words:
+    en: ["no", "nope", "no thanks", "not really"]
+    hi: [नहीं, नही, जी नहीं, नहीं जी]
+    roman_hi: [nahi, nahin, nai, na, ji nahi]

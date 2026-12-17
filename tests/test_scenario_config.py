@@ -53,7 +53,10 @@ def test_hindi_yaml_lines_use_polite_pronouns(scenario: str) -> None:
     raw = yaml.safe_load((SCENARIO_FILES / f"{scenario}_config.yaml").read_text(encoding="utf-8"))
     hindi_lines = [topic["redirects"]["hi"] for topic in raw["out_of_scope"]]
     hindi_lines.append(raw["languages"]["hi"]["greeting"])
-    hindi_lines.extend(raw["languages"]["hi"]["fallback_lines"])
+    caller_handling = raw["caller_handling"]
+    hindi_lines.extend(line["hi"] for line in caller_handling["silence_prompts"])
+    for key in ("silence_goodbye", "unclear_repeat", "other_language_offer"):
+        hindi_lines.append(caller_handling[key]["hi"])
     roman_informal = re.compile(r"(?<![A-Za-z])(?:tum|tu)(?![A-Za-z])", re.IGNORECASE)
     devanagari_informal = re.compile(r"(?<![\u0900-\u097F])(?:तुम|तू)(?![\u0900-\u097F])")
 

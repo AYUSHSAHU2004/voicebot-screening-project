@@ -568,6 +568,51 @@ Verified: Ruff check and format clean; pytest 252 passed, 3 live skipped. `pytho
 the real (empty) logs/ exits 0. Tests write only to temporary folders.
 Not verified: a real call's files on disk.
 
+## Phase 24: analytics report (2026-12-18)
+
+Built:
+- `src/analytics.py`, run as `python -m src.analytics`. Reads every `logs/*.json` call record
+  (final or recovered), prints six groups and writes the same numbers to a CSV.
+  - Calls: count, average and longest duration (s), calls by ended_reason.
+  - Language: caller turns and bot replies per language, switches (total, average, most per call),
+    language questions asked (total, calls).
+  - Topics: replies per audited topic ("not audited" for greetings and fixed lines), out-of-scope
+    topics from the scope violations, most common first.
+  - Scope: violations total and by layer (input/output), escalated calls total and by reason.
+  - Outcome: lead fields captured per call (average, most), calls that captured each field in
+    YAML order, calls with a meeting booked.
+  - Speed: turns used, median and p95 (ms) for speech to text, LLM first token, TTS first audio
+    and end to end.
+- Options: `--since YYYY-MM-DD` (from midnight IST), `--csv PATH` (default `logs/analytics.csv`),
+  `--logs-dir`. CSV columns: group, metric, key, value; the printed report and the CSV come from
+  the same rows.
+- Damaged files (bad JSON, not an object, missing history/duration/ended_reason/start time) are
+  skipped with `Warning: skipped damaged file <name>: <reason>` on stderr and a count at the end.
+  No calls (empty, missing or only damaged files): "No calls found ... Nothing to report.", exit 0,
+  no CSV.
+
+Decisions:
+- Each latency stage is read only from the role LiveKit sets it on (checked in 1.9.3
+  `MetricsReport`): speech to text from caller turns, the other three from bot turns. Null or
+  missing values are skipped and the turn count shows how many values were used.
+- Percentiles: linear interpolation between nearest ranks (numpy default, Excel PERCENTILE.INC).
+- "Confirmations asked" is not a saved field (the flag is runtime-only). The report counts bot turns
+  whose text is exactly the scenario's language_preference_question, which is how llm_node speaks it.
+  If that YAML line changes later, older calls stop matching.
+- Lead fields come from the scenario's qualification_fields; blank values do not count.
+- Meetings booked counts calls with a booking reference, so two bookings in one call count once
+  (only the latest reference is saved).
+
+Tests (`tests/test_analytics.py`, 12): three calls with every one of 47 numbers worked out by hand
+(including nulls skipped and percentile interpolation), command output and CSV equal to the report,
+default CSV path, three kinds of damaged file, only damaged files, empty and missing folders, a call
+with no latency data, `--since` at the IST midnight boundary, a bad `--since`, percentile edge
+cases, and a record written by the real Phase 23 CallRecordWriter.
+
+Verified: Ruff check and format clean; pytest 264 passed, 3 live skipped. `python -m src.analytics`
+on the real (empty) logs/ prints "No calls found" and exits 0.
+Not verified: a report on real calls checked against a hand count of two calls (the phase's Done when).
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -596,5 +641,7 @@ Not verified: a real call's files on disk.
 - [ ] Phase 23: Make one real call, say a phone number and an email in English and in Hindi,
   then kill the agent mid-call and run `python -m src.recover`; read the JSONL and JSON and confirm
   every completed turn is there and nothing private is left.
+- [ ] Phase 24: After two real calls, run `python -m src.analytics` and check its numbers against
+  a hand count from the two `logs/*.json` files.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

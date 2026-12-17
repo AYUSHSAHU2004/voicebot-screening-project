@@ -59,22 +59,47 @@ out_of_scope:
     redirects:
       en: "I can help with CallSathi and your business calling needs."
       hi: "मैं CallSathi और आपके कारोबार की customer calls से जुड़ी ज़रूरतों में मदद कर सकती हूँ।"
+lead_capture:
+  contact_name_confirmation:
+    en: "I heard the contact name as {value}. Is that correct?"
+    hi: "आपका contact name {value} है। क्या यह सही है?"
+  contact_phone_confirmation:
+    en: "I heard the phone number as {value}. Is that correct?"
+    hi: "आपका phone number {value} है। क्या यह सही है?"
+  contact_details_confirmation:
+    en: "I heard the contact name as {name} and the phone number as {phone}. Are these correct?"
+    hi: "आपका contact name {name} और phone number {phone} हैं। क्या ये सही हैं?"
+  declined_detail:
+    en: "No problem. We can continue without that detail."
+    hi: "कोई बात नहीं, मैं यह detail छोड़कर आगे बढ़ सकती हूँ।"
 qualification_fields:
-  - name: business_type
-    description: What kind of business the caller runs
+  - name: company
+    description: The caller's company or business name
     order: 1
-  - name: daily_call_volume
-    description: Approximate number of customer calls per day
+  - name: industry
+    description: The industry or type of business
     order: 2
-  - name: primary_need
-    description: The caller's main goal for automating calls
+  - name: team_size
+    description: Approximate number of people on the caller's team
     order: 3
-  - name: contact_name
-    description: Caller name for follow-up
+  - name: calls_per_day
+    description: Approximate customer calls the business receives per day
     order: 4
-  - name: contact_details
-    description: Preferred phone number or email
+  - name: call_types
+    description: The kinds of customer calls the business handles
     order: 5
+  - name: current_tool
+    description: The tool the business currently uses for customer calls or scheduling
+    order: 6
+  - name: pain_points
+    description: The caller's main difficulties with handling customer calls
+    order: 7
+  - name: contact_name
+    description: Caller name for follow-up, saved only after confirmation
+    order: 8
+  - name: contact_phone
+    description: Indian caller phone number for follow-up, saved only after confirmation
+    order: 9
 languages:
   en:
     code: en-IN

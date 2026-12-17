@@ -87,6 +87,33 @@ def test_presale_agent_uses_yaml_built_system_prompt() -> None:
     assert agent.instructions == llm_processor.build_system_prompt(scenario)
 
 
+def test_llm_receives_current_saved_and_missing_lead_fields(monkeypatch) -> None:
+    """Each request tells the model which fields are saved and which may be asked next."""
+    context = ConversationContext(conversation_id="lead-instruction")
+    context.entities_extracted["company"] = "Green Dental"
+    scenario = load_scenario("presale")
+    fake_llm = FakeLLM("What kind of business do you run?")
+    agent = llm_processor.PresaleAgent(context, scenario, fake_llm)
+    activity = SimpleNamespace(
+        session=SimpleNamespace(conn_options=SimpleNamespace(llm_conn_options=APIConnectOptions()))
+    )
+    monkeypatch.setattr(agent, "_get_activity_or_raise", lambda: activity)
+
+    async def collect_reply() -> list[str]:
+        """Run the agent node once to capture its per-turn lead instructions."""
+        return [chunk async for chunk in agent.llm_node(agent.chat_ctx, [], ModelSettings())]
+
+    asyncio.run(collect_reply())
+
+    system_messages = [
+        content for role, content in fake_llm.received_contexts[0] if role == "system"
+    ]
+    assert len(system_messages) == 1
+    assert "Saved fields: company" in system_messages[0]
+    assert "Missing fields: industry, team_size, calls_per_day" in system_messages[0]
+    assert "next suggested field is industry" in system_messages[0]
+
+
 def test_fake_llm_gets_earlier_turns_and_reply_is_saved_once() -> None:
     """A reply request carries earlier turns and only the spoken answer is saved once."""
     context = ConversationContext(conversation_id="llm-call")

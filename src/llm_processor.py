@@ -10,6 +10,7 @@ from livekit.agents import (
     APIConnectOptions,
     FlushSentinel,
     ModelSettings,
+    function_tool,
     llm,
     stt,
 )
@@ -18,6 +19,7 @@ from livekit.plugins import sarvam
 from config.scenario import CONFIG_DIR, ScenarioConfig, load_scenario
 from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
+from src.lead_capture import lead_capture_instruction, process_lead_turn, save_lead_values
 from src.stt_engine import handle_transcript_event
 
 _APPROVED_FACTS_TOKEN = "{{APPROVED_FACTS}}"
@@ -71,7 +73,7 @@ def build_chat_context(context: ConversationContext) -> llm.ChatContext:
 
 
 class PresaleAgent(Agent):
-    """CallSathi presale agent seeded with the call history and temporary instructions."""
+    """CallSathi presale agent with saved history, YAML prompts and lead capture."""
 
     def __init__(
         self,
@@ -90,6 +92,53 @@ class PresaleAgent(Agent):
             instructions=build_system_prompt(scenario),
             llm=self.llm_model,
             chat_ctx=build_chat_context(context),
+        )
+
+    @function_tool(
+        description=(
+            "Save business and lead details explicitly provided or corrected by the caller. "
+            "Pass every newly provided field together; never guess missing values. Contact names "
+            "and phone numbers remain pending until the caller confirms the readback."
+        )
+    )
+    async def save_lead_details(
+        self,
+        company: str | None = None,
+        industry: str | None = None,
+        team_size: str | int | None = None,
+        calls_per_day: str | int | None = None,
+        call_types: str | list[str] | None = None,
+        current_tool: str | None = None,
+        pain_points: str | list[str] | None = None,
+        contact_name: str | None = None,
+        contact_phone: str | None = None,
+    ) -> str:
+        """Save caller details, normalizing counts and requiring contact confirmation.
+
+        Args:
+            company: The caller's company or business name, if given.
+            industry: The caller's industry or business type, if given.
+            team_size: The caller's team size as digits or spoken number words.
+            calls_per_day: The caller's daily call count as digits or spoken number words.
+            call_types: One or more types of customer calls the caller handles.
+            current_tool: The tool the caller currently uses for calls or scheduling.
+            pain_points: One or more caller-described problems with handling calls.
+            contact_name: The caller's name, to be read back and confirmed before saving.
+            contact_phone: An Indian phone number, to be validated and confirmed before saving.
+        """
+        return save_lead_values(
+            self.conversation_context,
+            self.scenario,
+            self.conversation_context.current_language,
+            company=company,
+            industry=industry,
+            team_size=team_size,
+            calls_per_day=calls_per_day,
+            call_types=call_types,
+            current_tool=current_tool,
+            pain_points=pain_points,
+            contact_name=contact_name,
+            contact_phone=contact_phone,
         )
 
     async def stt_node(
@@ -160,6 +209,7 @@ class PresaleAgent(Agent):
     ) -> LanguageDecision:
         """Resolve preference answers, queue YAML prompts, and apply valid language switches."""
         runtime = self.conversation_context.runtime_state()
+        process_lead_turn(self.conversation_context, self.scenario, text)
         if runtime.awaiting_language_preference:
             return self._resolve_language_preference(text)
 
@@ -376,6 +426,7 @@ class PresaleAgent(Agent):
 
         activity = self._get_activity_or_raise()
         instruction = self._language_instruction(self.conversation_context.current_language)
+        instruction += "\n" + lead_capture_instruction(self.conversation_context, self.scenario)
         if runtime.pending_response_instruction is not None:
             instruction += " " + runtime.pending_response_instruction
             runtime.pending_response_instruction = None

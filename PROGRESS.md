@@ -335,8 +335,34 @@ scenario test uses a clinic presale conversation to exercise the product and dis
 
 Verified: `.venv\\Scripts\\python.exe -m pytest` (101 passed, 3 live tests skipped); Ruff check and
 format check pass. The prompt-size test prints an estimate of about 1,250 tokens and 4,247 characters.
-Manual checks deferred: review the facts and full prompt below; after finishing implementation phases,
+Manual checks deferred: review the facts and full prompt shared in chat; after finishing implementation phases,
 run the scenario conversation and the five unlisted-feature checks against the live judge models.
+
+## Phase 15: lead capture (2026-12-17)
+
+Built:
+- Added the nine optional lead fields to the presale qualification config and registered a
+  `save_lead_details` LiveKit function tool. It accepts multiple values in one call, saves explicit
+  business details in `entities_extracted`, and replaces earlier values when corrected.
+- Counts accept digits, English number words, Roman Hindi and Devanagari numerals/number words;
+  `five hundred` and `paanch sau` normalize to `500`. Phone numbers require ten digits, allowing an
+  optional `+91` prefix.
+- Contact names and phone numbers stay in private per-call pending state until the caller confirms a
+  YAML-configured readback. A refusal marks the field declined so it is excluded from future asks.
+- Each turn receives a deterministic `user_intent` from the six allowed categories, without another
+  LLM call. The LLM also gets the saved, missing, pending and declined field lists, and is instructed
+  to ask for at most one missing detail when it fits naturally.
+- Added tests for multi-field saves, corrections, invalid numbers, Hindi number forms, confirmation,
+  refusal, intent classification, tool registration and dynamic missing-field instructions.
+
+Decision: unconfirmed contact values live in `ConversationContext`'s private runtime state and are
+copied to `entities_extracted` only after an affirmative confirmation. The exported context shape stays
+unchanged.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (121 passed, 3 live tests skipped); Ruff check and
+format check pass. Live service and voice checks were not run.
+Manual check deferred: try a voice call with multiple details in one turn, correct one value, refuse a
+detail, and confirm name and phone readbacks only save after an explicit yes.
 
 ## Deferred manual checks
 
@@ -349,5 +375,7 @@ run the scenario conversation and the five unlisted-feature checks against the l
   cross-language live memory test.
 - [ ] Phase 14: Review the approved facts and prompt; later run the clinic presale scenario and five
   unlisted-feature live judge checks.
+- [ ] Phase 15: By voice, give multiple details together, correct a value, decline a detail, and confirm
+  name/phone readbacks only save after caller confirmation.
 - Later phases: add each phase's manual check here when its implementation is completed; do these
   checks after finishing the implementation work.

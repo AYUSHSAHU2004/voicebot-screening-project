@@ -20,6 +20,10 @@ class _ConversationRuntime:
     pending_language_prompt: str | None = None
     pending_question_after_language: str | None = None
     pending_response_instruction: str | None = None
+    pending_contact_fields: dict[str, str] = field(default_factory=dict)
+    refused_lead_fields: set[str] = field(default_factory=set)
+    last_asked_lead_fields: set[str] = field(default_factory=set)
+    invalid_lead_fields: set[str] = field(default_factory=set)
 
 
 @dataclass

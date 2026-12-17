@@ -38,6 +38,22 @@ class QualificationField(StrictModel):
     order: int = Field(ge=1)
 
 
+class LocalizedLine(StrictModel):
+    """A short bot line configured in both supported languages."""
+
+    en: str = Field(min_length=1)
+    hi: str = Field(min_length=1)
+
+
+class LeadCapturePrompts(StrictModel):
+    """Configured readback and refusal lines for sensitive contact details."""
+
+    contact_name_confirmation: LocalizedLine
+    contact_phone_confirmation: LocalizedLine
+    contact_details_confirmation: LocalizedLine
+    declined_detail: LocalizedLine
+
+
 class ApprovedFact(StrictModel):
     """A short, approved product fact in English and Hindi."""
 
@@ -147,6 +163,7 @@ class ScenarioConfig(StrictModel):
     prompt_file: str = Field(min_length=1)
     allowed_topics: list[str] = Field(min_length=1)
     approved_facts: list[ApprovedFact] = Field(default_factory=list)
+    lead_capture: LeadCapturePrompts | None = None
     out_of_scope: list[OutOfScopeTopic]
     qualification_fields: list[QualificationField]
     languages: dict[str, LanguageConfig] = Field(min_length=1)

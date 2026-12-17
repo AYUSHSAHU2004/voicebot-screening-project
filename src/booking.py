@@ -76,10 +76,16 @@ def initialize_database(database_path: Path | str) -> None:
                 slot_id INTEGER NOT NULL UNIQUE REFERENCES slots(id),
                 caller_name TEXT,
                 caller_phone TEXT,
-                created_utc TEXT NOT NULL
+                created_utc TEXT NOT NULL,
+                escalation_reason TEXT
             );
             """
         )
+        booking_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(bookings)").fetchall()
+        }
+        if "escalation_reason" not in booking_columns:
+            connection.execute("ALTER TABLE bookings ADD COLUMN escalation_reason TEXT")
 
 
 def seed_weekday_slots(
@@ -169,6 +175,7 @@ def create_booking(
     confirmed: bool,
     caller_name: str | None = None,
     caller_phone: str | None = None,
+    escalation_reason: str | None = None,
     now: datetime | None = None,
 ) -> Booking:
     """Atomically book a caller-confirmed, future slot or raise a typed conflict."""
@@ -188,9 +195,16 @@ def create_booking(
         try:
             connection.execute(
                 "INSERT INTO bookings "
-                "(reference, slot_id, caller_name, caller_phone, created_utc) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (reference, slot_id, caller_name, caller_phone, _utc_text(current_utc)),
+                "(reference, slot_id, caller_name, caller_phone, created_utc, escalation_reason) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    reference,
+                    slot_id,
+                    caller_name,
+                    caller_phone,
+                    _utc_text(current_utc),
+                    escalation_reason,
+                ),
             )
         except sqlite3.IntegrityError as exc:
             connection.rollback()
@@ -226,15 +240,23 @@ def process_booking_turn(
     if runtime.awaiting_explicit_booking_date:
         selected_date = _parse_spoken_date(text)
         if selected_date is None:
-            runtime.pending_booking_prompt = booking_config.prompts.clarify_full_date.model_dump()[
-                language
-            ]
+            prompt = (
+                booking_config.prompts.escalation_clarify_full_date
+                if runtime.escalation_booking_active
+                else booking_config.prompts.clarify_full_date
+            )
+            runtime.pending_booking_prompt = prompt.model_dump()[language]
         else:
             runtime.awaiting_explicit_booking_date = False
             runtime.pending_booking_date_confirmation = selected_date.isoformat()
-            runtime.pending_booking_prompt = booking_config.prompts.confirm_date.model_dump()[
-                language
-            ].format(date=_date_label(selected_date, language))
+            confirm_date = (
+                booking_config.prompts.escalation_confirm_date
+                if runtime.escalation_booking_active
+                else booking_config.prompts.confirm_date
+            )
+            runtime.pending_booking_prompt = confirm_date.model_dump()[language].format(
+                date=_date_label(selected_date, language)
+            )
         return
 
     if runtime.pending_booking_date_confirmation is not None:
@@ -242,21 +264,29 @@ def process_booking_turn(
             confirmed_date = runtime.pending_booking_date_confirmation
             runtime.confirmed_booking_date = confirmed_date
             runtime.pending_booking_date_confirmation = None
+            booking_subject = "sales call" if runtime.escalation_booking_active else "meeting"
             _append_runtime_instruction(
                 runtime,
-                f"The caller confirmed the exact meeting date {confirmed_date}. Check slots only "
-                "for that date, then ask which exact slot they want.",
+                f"The caller confirmed the exact {booking_subject} date {confirmed_date}. "
+                "Check slots only for that date, then ask which exact slot they want.",
             )
         elif _is_negative(text):
             runtime.pending_booking_date_confirmation = None
             runtime.confirmed_booking_date = None
             runtime.awaiting_explicit_booking_date = True
-            runtime.pending_booking_prompt = booking_config.prompts.clarify_full_date.model_dump()[
-                language
-            ]
+            prompt = (
+                booking_config.prompts.escalation_clarify_full_date
+                if runtime.escalation_booking_active
+                else booking_config.prompts.clarify_full_date
+            )
+            runtime.pending_booking_prompt = prompt.model_dump()[language]
         else:
             runtime.pending_booking_prompt = _ambiguous_date_prompt(
-                booking_config, language, runtime.pending_booking_date_confirmation, current_date
+                booking_config,
+                language,
+                runtime.pending_booking_date_confirmation,
+                current_date,
+                escalation_booking=runtime.escalation_booking_active,
             )
         return
 
@@ -264,10 +294,11 @@ def process_booking_turn(
         if _is_affirmative(text):
             runtime.confirmed_booking_slot_id = runtime.pending_booking_slot_id
             runtime.pending_booking_slot_id = None
+            booking_subject = "sales call" if runtime.escalation_booking_active else "meeting"
             _append_runtime_instruction(
                 runtime,
-                "The caller confirmed the exact offered meeting slot. Call book_meeting for that "
-                "slot now; do not offer an email or text message.",
+                f"The caller confirmed the exact offered {booking_subject} slot. "
+                "Call book_meeting for that slot now; do not offer an email or text message.",
             )
         elif _is_negative(text):
             runtime.pending_booking_slot_id = None
@@ -279,9 +310,9 @@ def process_booking_turn(
         else:
             slot = _offered_slot(runtime.offered_booking_slots, runtime.pending_booking_slot_id)
             if slot is not None:
-                runtime.pending_booking_prompt = booking_config.prompts.confirm_slot.model_dump()[
-                    language
-                ].format(slot=_slot_label(slot, language))
+                runtime.pending_booking_prompt = _slot_confirmation_line(
+                    booking_config, runtime, language, _slot_label(slot, language)
+                )
         return
 
     ambiguous_kind = _ambiguous_relative_day(lowered)
@@ -292,7 +323,12 @@ def process_booking_turn(
         runtime.pending_booking_date_confirmation = future_date.isoformat()
         runtime.offered_booking_slots.clear()
         runtime.pending_booking_prompt = _ambiguous_date_prompt(
-            booking_config, language, future_date.isoformat(), current_date, past_offset
+            booking_config,
+            language,
+            future_date.isoformat(),
+            current_date,
+            past_offset,
+            escalation_booking=runtime.escalation_booking_active,
         )
         return
 
@@ -307,17 +343,18 @@ def process_booking_turn(
     if _is_affirmative(text):
         runtime.confirmed_booking_slot_id = slot_id
         runtime.confirmed_offered_slot_ids.add(slot_id)
+        booking_subject = "sales call" if runtime.escalation_booking_active else "meeting"
         _append_runtime_instruction(
             runtime,
-            "The caller explicitly selected and confirmed an offered slot. Call book_meeting for "
-            "that slot; do not offer an email or text message.",
+            f"The caller explicitly selected and confirmed an offered {booking_subject} slot. "
+            "Call book_meeting for that slot; do not offer an email or text message.",
         )
     else:
         runtime.pending_booking_slot_id = slot_id
         runtime.confirmed_offered_slot_ids.add(slot_id)
-        runtime.pending_booking_prompt = booking_config.prompts.confirm_slot.model_dump()[
-            language
-        ].format(slot=_slot_label(selected_slot, language))
+        runtime.pending_booking_prompt = _slot_confirmation_line(
+            booking_config, runtime, language, _slot_label(selected_slot, language)
+        )
 
 
 def booking_system_instruction(
@@ -331,7 +368,7 @@ def booking_system_instruction(
     current_date = _as_utc(now or datetime.now(UTC)).astimezone(IST).date()
     date_en = _date_label(current_date, "en")
     date_hi = _date_label(current_date, "hi")
-    return (
+    instruction = (
         f"Current date in IST: {date_en} ({date_hi}). Use this date for all relative-date work. "
         "Use check_slots before offering availability. Read the complete weekday, date, and IST "
         "time for every option, and never book until the caller confirms the exact date and slot. "
@@ -342,6 +379,35 @@ def booking_system_instruction(
         "SMS, text, or other message. If a booking tool reports a database failure, say its "
         "configured apology and give the configured sales contact."
     )
+    if context.runtime_state().escalation_booking_active:
+        escalation_slots = scenario.booking.prompts.escalation_call_slot
+        escalation_confirmations = scenario.booking.prompts.escalation_confirm_slot
+        instruction += (
+            " This booking is a call with the sales team. Use these exact configured slot and "
+            "confirmation lines, replacing {slot} with the full weekday, date, and IST time: "
+            f"English slot {escalation_slots.en!r}; Hindi slot {escalation_slots.hi!r}; "
+            f"English confirmation {escalation_confirmations.en!r}; "
+            f"Hindi confirmation {escalation_confirmations.hi!r}. Never imply someone will "
+            "call immediately. "
+            "If no slot is free or booking fails, "
+            "call get_sales_contact and read its configured result."
+        )
+    return instruction
+
+
+def _slot_confirmation_line(
+    booking: BookingConfig,
+    runtime: _ConversationRuntime,
+    language: str,
+    slot_label: str,
+) -> str:
+    """Format the ordinary booking confirmation or the configured escalation-call line."""
+    prompt = (
+        booking.prompts.escalation_confirm_slot
+        if runtime.escalation_booking_active
+        else booking.prompts.confirm_slot
+    )
+    return prompt.model_dump()[language].format(slot=slot_label)
 
 
 def _ambiguous_date_prompt(
@@ -350,10 +416,18 @@ def _ambiguous_date_prompt(
     future_date_text: str,
     current_date: date,
     past_offset: int = 1,
+    escalation_booking: bool = False,
 ) -> str:
     """Format the YAML clarification with full past and future weekday dates."""
     prompts = scenario.prompts
-    ambiguous_line = prompts.ambiguous_kal if past_offset == 1 else prompts.ambiguous_parso
+    if escalation_booking:
+        ambiguous_line = (
+            prompts.escalation_ambiguous_kal
+            if past_offset == 1
+            else prompts.escalation_ambiguous_parso
+        )
+    else:
+        ambiguous_line = prompts.ambiguous_kal if past_offset == 1 else prompts.ambiguous_parso
     past_date = current_date - timedelta(days=past_offset)
     future_date = date.fromisoformat(future_date_text)
     return ambiguous_line.model_dump()[language].format(

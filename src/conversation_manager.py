@@ -40,6 +40,12 @@ class _ConversationRuntime:
     confirmed_booking_slot_id: int | None = None
     booking_references: set[str] = field(default_factory=set)
     audit_tasks: set[asyncio.Task[Any]] = field(default_factory=set)
+    consecutive_out_of_scope_turns: int = 0
+    escalation_offer_used: bool = False
+    awaiting_escalation_response: bool = False
+    escalation_booking_active: bool = False
+    abusive_turn_count: int = 0
+    end_call_after_reply: bool = False
 
 
 @dataclass
@@ -56,6 +62,9 @@ class ConversationContext:
     conversation_start_time: datetime = field(default_factory=_now)
     turn_count: int = 0
     sentiment: str | None = None
+    escalated: bool = False
+    escalation_reason: str | None = None
+    escalation_turn_number: int | None = None
 
     def __post_init__(self) -> None:
         """Validate the required initial language code."""
@@ -113,6 +122,14 @@ class ConversationContext:
         )
         self.current_language = language
 
+    def mark_escalated(self, reason: str) -> None:
+        """Save the first escalation reason and the caller turn that caused it."""
+        if self.escalated:
+            return
+        self.escalated = True
+        self.escalation_reason = reason
+        self.escalation_turn_number = self.turn_count
+
     def unsupported_language_streak(self) -> int:
         """Return this call's consecutive unsupported-language count without exporting it."""
         return self.runtime_state().unsupported_language_streak
@@ -132,7 +149,7 @@ class ConversationContext:
         return runtime
 
     def export_json(self, indent: int | None = 2) -> str:
-        """Serialize all ten context fields to JSON with ISO-8601 timestamps."""
+        """Serialize conversation fields to JSON with ISO-8601 timestamps."""
         payload = asdict(self)
         payload["conversation_start_time"] = self.conversation_start_time.isoformat()
         return json.dumps(payload, ensure_ascii=False, indent=indent)

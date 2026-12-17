@@ -104,6 +104,114 @@ def test_booking_tool_speaks_hindi_reference_twice(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("language", "expected_slot_line", "expected_confirmation"),
+    [
+        (
+            "en",
+            "A call with our sales team at",
+            "You chose a call with our sales team at",
+        ),
+        ("hi", "आपके लिए sales team के साथ call का समय", "आपने sales team के साथ call के लिए"),
+    ],
+)
+def test_escalation_sales_call_uses_phase16_slots_and_stores_reason(
+    tmp_path: Path,
+    language: str,
+    expected_slot_line: str,
+    expected_confirmation: str,
+) -> None:
+    """An escalation call uses localized IST slot wording and stores its trigger reason."""
+    database_path = tmp_path / f"escalation-call-{language}.sqlite3"
+    agent, context, scenario = _agent(language, database_path)
+    context.add_user_turn("I want a person to help me", language)
+    context.mark_escalated("requested_person")
+    context.runtime_state().escalation_booking_active = True
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    seed_weekday_slots(database_path, now=now)
+    requested_day = _next_weekday(now.astimezone(IST).date())
+
+    options = asyncio.run(agent.check_slots(requested_day.isoformat()))
+    slot_id = int(context.runtime_state().offered_booking_slots[0]["slot_id"])
+    process_booking_turn(context, scenario, "the first option")
+    confirmation = context.runtime_state().pending_booking_prompt
+    process_booking_turn(context, scenario, "yes")
+    result = asyncio.run(agent.book_meeting(slot_id))
+
+    assert expected_slot_line in options
+    assert expected_confirmation in confirmation
+    assert "callback" not in options.casefold()
+    assert "callback" not in confirmation.casefold()
+    assert result.count(re.search(r"\b[A-F0-9]{6}\b", result).group()) == 2
+    with sqlite3.connect(database_path) as connection:
+        row = connection.execute(
+            "SELECT escalation_reason FROM bookings WHERE slot_id = ?", (slot_id,)
+        ).fetchone()
+    assert row == ("requested_person",)
+
+
+def test_escalation_call_without_free_slots_returns_sales_contact(tmp_path: Path) -> None:
+    """An escalation booking with no free slot falls back directly to the YAML contact."""
+    database_path = tmp_path / "escalation-no-slots.sqlite3"
+    agent, context, scenario = _agent("en", database_path)
+    context.runtime_state().escalation_booking_active = True
+    weekend = date(2026, 12, 19)
+
+    result = asyncio.run(agent.check_slots(weekend.isoformat()))
+
+    assert scenario.booking is not None
+    assert scenario.booking.sales_contact.name in result
+    assert "phone number is not available" in result
+    assert "No slots" not in result
+
+
+def test_escalation_slot_booking_conflict_returns_sales_contact(tmp_path: Path) -> None:
+    """A sales-call slot taken by another caller falls back to the configured contact."""
+    database_path = tmp_path / "escalation-conflict.sqlite3"
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    seed_weekday_slots(database_path, now=now)
+    agent, context, _scenario = _agent("en", database_path)
+    context.add_user_turn("I want to speak to a person", "en")
+    context.mark_escalated("requested_person")
+    runtime = context.runtime_state()
+    runtime.escalation_booking_active = True
+    requested_day = _next_weekday(now.astimezone(IST).date())
+    asyncio.run(agent.check_slots(requested_day.isoformat()))
+    slot_id = int(runtime.offered_booking_slots[0]["slot_id"])
+    runtime.confirmed_booking_slot_id = slot_id
+    create_booking(database_path, slot_id, confirmed=True, now=now)
+
+    result = asyncio.run(agent.book_meeting(slot_id))
+
+    assert "CallSathi Sales Team" in result
+    assert "phone number is not available" in result
+
+
+def test_initialize_database_migrates_existing_bookings_table(tmp_path: Path) -> None:
+    """Existing Phase 16 databases gain the escalation-reason column without data loss."""
+    database_path = tmp_path / "legacy-bookings.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE slots (
+                id INTEGER PRIMARY KEY, start_utc TEXT NOT NULL UNIQUE,
+                end_utc TEXT NOT NULL, CHECK (start_utc < end_utc)
+            );
+            CREATE TABLE bookings (
+                id INTEGER PRIMARY KEY, reference TEXT NOT NULL UNIQUE,
+                slot_id INTEGER NOT NULL UNIQUE REFERENCES slots(id), caller_name TEXT,
+                caller_phone TEXT, created_utc TEXT NOT NULL
+            );
+            """
+        )
+
+    initialize_database(database_path)
+
+    with sqlite3.connect(database_path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(bookings)")}
+    assert "escalation_reason" in columns
+
+
+@pytest.mark.parametrize(
     ("utterance", "expected_day_offset", "past_date", "future_date", "date_prompt_word"),
     [
         (

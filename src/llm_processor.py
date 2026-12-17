@@ -19,7 +19,7 @@ from livekit.agents import (
 )
 from livekit.plugins import sarvam
 
-from config.scenario import CONFIG_DIR, ScenarioConfig, load_scenario
+from config.scenario import CONFIG_DIR, LocalizedPhrases, ScenarioConfig, load_scenario
 from src.booking import (
     SlotUnavailableError,
     booking_system_instruction,
@@ -31,7 +31,7 @@ from src.booking import (
 from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
 from src.lead_capture import lead_capture_instruction, process_lead_turn, save_lead_values
-from src.scope_validator import InputCheck, OutputCheck, check_input, check_output
+from src.scope_validator import InputCheck, OutputCheck, check_input, check_output, normalize_text
 from src.stt_engine import handle_transcript_event
 
 _APPROVED_FACTS_TOKEN = "{{APPROVED_FACTS}}"
@@ -233,62 +233,151 @@ class PresaleAgent(Agent):
         """Gate one caller turn, redirect clear violations, and fail open on gate errors."""
         try:
             result = check_input(text, self.scenario)
-            if result.match == "none" or result.topic is None:
-                return result
-
             context = self.conversation_context
             runtime = context.runtime_state()
-            violation = {
-                "turn": context.turn_count,
-                "topic": result.topic,
-                "layer": "input",
-                "caller_words": text,
-            }
-            runtime.scope_violations.append(violation)
-            self.transcript_logger.warning(
-                "scope_violation turn=%s topic=%s layer=%s caller_words=%r",
-                violation["turn"],
-                violation["topic"],
-                violation["layer"],
-                violation["caller_words"],
+            triggers = self.scenario.escalation.triggers
+            response_phrases: LocalizedPhrases | None = None
+            if runtime.awaiting_escalation_response:
+                if self._matches_escalation_phrases(text, triggers.sales_contact):
+                    response_phrases = triggers.sales_contact
+                    runtime.pending_response_instruction = (
+                        "The caller chose the sales team's contact. Call get_sales_contact and "
+                        "read its configured result. Do not claim to transfer the call."
+                    )
+                    runtime.awaiting_escalation_response = False
+                elif self._matches_escalation_phrases(text, triggers.sales_call):
+                    response_phrases = triggers.sales_call
+                    if self.scenario.booking is not None:
+                        runtime.escalation_booking_active = True
+                        if (
+                            runtime.pending_booking_prompt is None
+                            and runtime.pending_booking_date_confirmation is None
+                        ):
+                            runtime.awaiting_explicit_booking_date = True
+                            process_booking_turn(context, self.scenario, text)
+                            if runtime.pending_booking_prompt is None:
+                                clarify_line = (
+                                    self.scenario.booking.prompts.escalation_clarify_full_date
+                                )
+                                runtime.pending_booking_prompt = clarify_line.model_dump()[
+                                    context.current_language
+                                ]
+                        runtime.pending_response_instruction = None
+                    else:
+                        runtime.pending_response_instruction = (
+                            "Sales-call booking is not configured. Call get_sales_contact and "
+                            "read its configured result instead."
+                        )
+                    runtime.awaiting_escalation_response = False
+                elif self._matches_escalation_phrases(text, triggers.decline):
+                    response_phrases = triggers.decline
+                    declined_line = self.scenario.escalation.lines.declined.model_dump()[
+                        context.current_language
+                    ]
+                    runtime.pending_response_instruction = (
+                        "The caller declined the escalation offer. Begin with this exact "
+                        f"configured acknowledgement: {declined_line!r} Then continue normally "
+                        "with any separate question, and do not repeat the offer."
+                    )
+                    runtime.awaiting_escalation_response = False
+                else:
+                    runtime.awaiting_escalation_response = False
+
+            if response_phrases is not None:
+                residual_text = self._remove_escalation_phrases(text, [response_phrases])
+                residual_result = check_input(residual_text, self.scenario)
+                if residual_result.match == "none":
+                    result = InputCheck(None, "none", False)
+                else:
+                    result = InputCheck(
+                        residual_result.topic,
+                        "possible",
+                        True,
+                        residual_result.matched_phrase,
+                        residual_result.restricted_part,
+                    )
+
+            is_clear_out_of_scope = (
+                result.match == "clear" and result.topic is not None and not result.has_allowed_part
             )
+            if is_clear_out_of_scope:
+                runtime.consecutive_out_of_scope_turns += 1
+            else:
+                runtime.consecutive_out_of_scope_turns = 0
+
+            if result.match != "none" and result.topic is not None:
+                violation = {
+                    "turn": context.turn_count,
+                    "topic": result.topic,
+                    "layer": "input",
+                    "caller_words": text,
+                }
+                runtime.scope_violations.append(violation)
+                self.transcript_logger.warning(
+                    "scope_violation turn=%s topic=%s layer=%s caller_words=%r",
+                    violation["turn"],
+                    violation["topic"],
+                    violation["layer"],
+                    violation["caller_words"],
+                )
+
+            if self._matches_escalation_phrases(text, triggers.abuse):
+                runtime.abusive_turn_count += 1
+                line_config = self.scenario.escalation.lines
+                if runtime.abusive_turn_count == 1:
+                    line = line_config.calm.model_dump()[context.current_language]
+                elif runtime.abusive_turn_count == 2:
+                    line = line_config.warning.model_dump()[context.current_language]
+                else:
+                    line = line_config.goodbye.model_dump()[context.current_language]
+                    runtime.end_call_after_reply = True
+                await self._speak_configured_line(
+                    text,
+                    line,
+                    turn_ctx=turn_ctx,
+                    new_message=new_message,
+                    session=session,
+                    escalation_reason="abusive_language",
+                )
+
+            runtime.abusive_turn_count = 0
+            escalation_reason = None
+            if self._matches_escalation_phrases(text, triggers.human_request):
+                escalation_reason = "requested_person"
+            elif self._matches_escalation_phrases(text, triggers.upset):
+                escalation_reason = "caller_upset"
+            elif runtime.consecutive_out_of_scope_turns >= 3:
+                escalation_reason = "three_out_of_scope_questions"
+
+            if escalation_reason is not None and not runtime.escalation_offer_used:
+                runtime.escalation_offer_used = True
+                runtime.awaiting_escalation_response = True
+                offer = self.scenario.escalation.lines.offer.model_dump()[context.current_language]
+                await self._speak_configured_line(
+                    text,
+                    offer,
+                    turn_ctx=turn_ctx,
+                    new_message=new_message,
+                    session=session,
+                    escalation_reason=escalation_reason,
+                )
+
+            if result.match == "none" or result.topic is None:
+                return result
 
             topic = next(
                 topic for topic in self.scenario.out_of_scope if topic.topic == result.topic
             )
             language = context.current_language
-            if result.match == "clear" and not result.has_allowed_part:
+            if is_clear_out_of_scope:
                 variants = topic.redirect_options.get(language) or [topic.redirects[language]]
                 previous_index = runtime.last_scope_redirect_index.get(topic.topic, -1)
                 redirect_index = (previous_index + 1) % len(variants)
                 runtime.last_scope_redirect_index[topic.topic] = redirect_index
                 redirect = variants[redirect_index]
-
-                if turn_ctx is None:
-                    turn_ctx = self.chat_ctx.copy()
-                if new_message is not None:
-                    message_exists = any(
-                        isinstance(item, llm.ChatMessage) and item.id == new_message.id
-                        for item in turn_ctx.items
-                    )
-                    if not message_exists:
-                        turn_ctx.items.append(new_message)
-                else:
-                    turn_ctx.add_message(role="user", content=text)
-
-                latest_turn = (
-                    context.conversation_history[-1] if context.conversation_history else None
+                await self._speak_configured_line(
+                    text, redirect, turn_ctx=turn_ctx, new_message=new_message, session=session
                 )
-                if not (
-                    latest_turn and latest_turn["role"] == "user" and latest_turn["content"] == text
-                ):
-                    context.add_user_turn(text, language)
-                await self.update_chat_ctx(turn_ctx)
-
-                active_session = session or self.session
-                speech = active_session.say(redirect)
-                await speech.wait_for_playout()
-                raise StopResponse()
 
             restricted_part = result.restricted_part or result.matched_phrase or text.strip()
             runtime.pending_scope_instruction = (
@@ -304,6 +393,66 @@ class PresaleAgent(Agent):
                 "scope_gate_failed; allowing the caller turn to reach the LLM"
             )
             return InputCheck(None, "none", False)
+
+    def _matches_escalation_phrases(self, text: str, phrases: LocalizedPhrases) -> bool:
+        """Match configured English, Devanagari or Roman Hindi caller phrases."""
+        normalized = normalize_text(text)
+        for language_phrases in (phrases.en, phrases.hi, phrases.roman_hi):
+            for phrase in language_phrases:
+                candidate = normalize_text(phrase)
+                if not candidate:
+                    continue
+                boundary = r"(?<![\w\u0900-\u097F])" + re.escape(candidate)
+                if re.search(boundary + r"(?![\w\u0900-\u097F])", normalized):
+                    return True
+        return False
+
+    def _remove_escalation_phrases(self, text: str, phrase_sets: list[LocalizedPhrases]) -> str:
+        """Remove selected YAML option phrases to check any separate restricted question."""
+        residual = normalize_text(text)
+        for phrases in phrase_sets:
+            for language_phrases in (phrases.en, phrases.hi, phrases.roman_hi):
+                for phrase in language_phrases:
+                    candidate = normalize_text(phrase)
+                    if candidate:
+                        boundary = r"(?<![\w\u0900-\u097F])" + re.escape(candidate)
+                        residual = re.sub(boundary + r"(?![\w\u0900-\u097F])", " ", residual)
+        return " ".join(residual.split())
+
+    async def _speak_configured_line(
+        self,
+        text: str,
+        line: str,
+        *,
+        turn_ctx: llm.ChatContext | None,
+        new_message: llm.ChatMessage | None,
+        session: object | None,
+        escalation_reason: str | None = None,
+    ) -> None:
+        """Save an intercepted caller turn, speak its YAML line, and stop LLM generation."""
+        context = self.conversation_context
+        active_turn_ctx = turn_ctx or self.chat_ctx.copy()
+        if new_message is not None:
+            message_exists = any(
+                isinstance(item, llm.ChatMessage) and item.id == new_message.id
+                for item in active_turn_ctx.items
+            )
+            if not message_exists:
+                active_turn_ctx.items.append(new_message)
+        else:
+            active_turn_ctx.add_message(role="user", content=text)
+
+        latest_turn = context.conversation_history[-1] if context.conversation_history else None
+        if not (latest_turn and latest_turn["role"] == "user" and latest_turn["content"] == text):
+            context.add_user_turn(text, context.current_language)
+        if escalation_reason is not None:
+            context.mark_escalated(escalation_reason)
+        await self.update_chat_ctx(active_turn_ctx)
+
+        active_session = session or self.session
+        speech = active_session.say(line, allow_interruptions=False)
+        await speech.wait_for_playout()
+        raise StopResponse()
 
     @function_tool(
         description=(
@@ -384,6 +533,8 @@ class PresaleAgent(Agent):
             ]
         language = self.conversation_context.current_language
         if not slots:
+            if runtime.escalation_booking_active:
+                return await self.get_sales_contact()
             return booking_config.prompts.no_slots.model_dump()[language]
         runtime.confirmed_offered_slot_ids.clear()
         runtime.confirmed_booking_slot_id = None
@@ -397,10 +548,16 @@ class PresaleAgent(Agent):
             }
             for slot in slots
         ]
-        return "\n".join(
-            f"Option {number}: {slot.label(language)} [internal slot_id={slot.slot_id}]"
-            for number, slot in enumerate(slots, start=1)
-        )
+        options: list[str] = []
+        for number, slot in enumerate(slots, start=1):
+            if runtime.escalation_booking_active:
+                label = booking_config.prompts.escalation_call_slot.model_dump()[language].format(
+                    slot=slot.label(language)
+                )
+            else:
+                label = slot.label(language)
+            options.append(f"Option {number}: {label} [internal slot_id={slot.slot_id}]")
+        return "\n".join(options)
 
     @function_tool(
         description=(
@@ -441,9 +598,14 @@ class PresaleAgent(Agent):
                     if context.entities_extracted.get("contact_phone")
                     else None
                 ),
+                escalation_reason=(
+                    context.escalation_reason if runtime.escalation_booking_active else None
+                ),
             )
         except SlotUnavailableError:
             runtime.confirmed_booking_slot_id = None
+            if runtime.escalation_booking_active:
+                return await self.get_sales_contact()
             return booking_config.prompts.no_slots.model_dump()[context.current_language]
         except (sqlite3.Error, OSError):
             runtime.confirmed_booking_slot_id = None
@@ -556,6 +718,10 @@ class PresaleAgent(Agent):
     ) -> LanguageDecision:
         """Resolve preference answers, queue YAML prompts, and apply valid language switches."""
         runtime = self.conversation_context.runtime_state()
+        if runtime.awaiting_escalation_response and self._matches_escalation_phrases(
+            text, self.scenario.escalation.triggers.sales_call
+        ):
+            runtime.escalation_booking_active = self.scenario.booking is not None
         process_lead_turn(self.conversation_context, self.scenario, text)
         if runtime.awaiting_language_preference:
             deferred_booking_text = runtime.pending_booking_request_text

@@ -50,3 +50,45 @@ turn_handling:
 language_detection:
   confidence_threshold: 0.8
   minimum_word_count: 3
+escalation:
+  triggers:
+    human_request:
+      en: ["I want to speak to a person", "Let me speak to a human"]
+      hi: ["मुझे किसी व्यक्ति से बात करनी है", "मुझे किसी इंसान से बात करनी है"]
+      roman_hi: ["mujhe kisi vyakti se baat karni hai", "mujhe kisi insaan se baat karni hai"]
+    upset:
+      en: ["This is useless", "This isn't helping", "I'm frustrated"]
+      hi: ["यह बेकार है", "इससे मदद नहीं मिल रही", "मैं परेशान हूँ"]
+      roman_hi: ["ye bekar hai", "isse madad nahi mil rahi", "main pareshan hoon"]
+    abuse:
+      en: ["You are an idiot", "You are stupid", "Shut up"]
+      hi: ["आप बेवकूफ़ हैं", "बकवास बंद करो", "चुप रहो"]
+      roman_hi: ["aap bewakoof hain", "bakwas band karo", "chup raho"]
+    decline:
+      en: ["No thanks", "Not now", "I don't want that"]
+      hi: ["नहीं धन्यवाद", "अभी नहीं", "मुझे यह नहीं चाहिए"]
+      roman_hi: ["nahi dhanyavaad", "abhi nahi", "mujhe yeh nahi chahiye"]
+    sales_call:
+      en: ["Book a call with sales", "Schedule a call with sales", "Help me book a sales call"]
+      hi: ["sales team के साथ call book कीजिए", "मुझे sales team के साथ call चाहिए", "मेरे लिए sales call book कीजिए"]
+      roman_hi: ["sales team ke saath call book kijiye", "mujhe sales team ke saath call chahiye", "mere liye sales call book kijiye"]
+    sales_contact:
+      en: ["Share the sales contact", "Give me the sales team's number", "Give me the contact details"]
+      hi: ["sales contact बताइए", "sales team का number दीजिए", "contact details बताइए"]
+      roman_hi: ["sales contact bataiye", "sales team ka number dijiye", "contact details bataiye"]
+  lines:
+    offer:
+      en: "I can share the sales team's contact or help arrange a call with our sales team. Which would you prefer?"
+      hi: "मैं sales team का contact बता सकती हूँ या sales team के साथ call तय करने में मदद कर सकती हूँ। आप क्या पसंद करेंगे?"
+    declined:
+      en: "Of course. We can continue with your question."
+      hi: "बिलकुल। मैं आपकी मदद जारी रख सकती हूँ।"
+    calm:
+      en: "I hear that this has been frustrating. Please tell me what would help."
+      hi: "मैं समझ रही हूँ कि आप परेशान हैं। कृपया बताइए कि मैं आपकी कैसे मदद कर सकती हूँ।"
+    warning:
+      en: "I want to help. Please speak respectfully so we can continue."
+      hi: "मैं आपकी मदद करना चाहती हूँ। कृपया आप मुझसे सम्मानपूर्वक बात कीजिए।"
+    goodbye:
+      en: "I'm sorry this has been difficult. I'm ending the call now. Goodbye."
+      hi: "मैं आपकी बात समझती हूँ। अब मैं यह call समाप्त कर रही हूँ। नमस्ते।"

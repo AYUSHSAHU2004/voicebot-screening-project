@@ -480,6 +480,34 @@ and format check pass.
 Manual check pending: complete a 10-turn voice call and confirm every assistant turn gets a topic,
 in-scope label and reason, the audit begins after the reply, and the audit does not change reply latency.
 
+## Phase 22: escalation and difficult callers (2026-12-17)
+
+Built:
+- Added strict bilingual escalation configuration to all three scenario files, with English,
+  Devanagari Hindi and Roman Hindi caller triggers. All escalation, decline, calm, warning and
+  goodbye lines are stored in YAML; the presale lines use respectful `aap` and feminine Hindi verbs.
+- Added per-call tracking for consecutive clear out-of-scope turns, the single escalation offer,
+  abusive-turn progression and call-end state. An in-scope turn resets the restricted-question
+  count; decline clears the offer state and continues normal handling.
+- Saved `escalated`, `escalation_reason` and `escalation_turn_number` in conversation JSON. A person
+  request, upset caller, three consecutive restricted questions, or abusive sequence records its
+  reason and caller turn.
+- Abusive turns receive a calm reply, warning, and then a non-interruptible goodbye. The LiveKit
+  session closes after the goodbye transcript is emitted following playout.
+- The sales-call offer uses Phase 16's weekday slots and IST labels, speaks the configured “call
+  with our sales team at” wording, stores the escalation reason in the booking row, and gives the
+  configured sales contact when no slot is free or booking fails. Existing booking databases gain
+  the new nullable reason column on initialization.
+- Added offline tests for both languages, Roman Hindi triggers, out-of-scope streak reset, declined
+  offers, frustration versus abuse, sales-contact and sales-call choices, localized slot wording,
+  booking reason persistence, unavailable slots and goodbye cleanup.
+
+Verified: `.venv\Scripts\python.exe -m pytest -q` (213 passed, 3 live tests skipped); Ruff check
+and format check pass.
+Manual check pending: by voice in English and Hindi, test three restricted questions, one in-scope
+reset, frustration, a person request, declining the offer, choosing contact, booking a sales call,
+no-slot fallback, and the abusive calm-warning-goodbye sequence. Confirm the goodbye ends the call.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -502,5 +530,8 @@ in-scope label and reason, the audit begins after the reply, and the audit does 
   claims in English and Hindi; verify each blocked claim is replaced by a redirect before it is heard.
 - [ ] Phase 21: Complete a 10-turn voice call, then confirm every assistant turn has an audit
   topic, in-scope label and reason; verify the audit starts after the reply and does not add latency.
+- [ ] Phase 22: By voice in English and Hindi, test the three-question trigger and reset, upset and
+  person-request offers, decline, sales-contact and scheduled-call choices, no-slot fallback, and
+  the abusive sequence through call end.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

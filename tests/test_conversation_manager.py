@@ -16,7 +16,7 @@ from src.logging_setup import (
 
 
 def test_context_export_matches_assignment_shape() -> None:
-    """JSON export includes the ten context fields and the required turn shape."""
+    """JSON export includes escalation metadata and the required turn shape."""
     context = ConversationContext(conversation_id="call-1", scenario="presale")
     context.add_user_turn("Hello")
     context.add_assistant_turn("नमस्ते")
@@ -34,9 +34,17 @@ def test_context_export_matches_assignment_shape() -> None:
         "conversation_start_time",
         "turn_count",
         "sentiment",
+        "escalated",
+        "escalation_reason",
+        "escalation_turn_number",
     }
     assert exported["current_language"] == "hi"
     assert exported["turn_count"] == 1
+    assert exported["escalated"] is False
+    context.mark_escalated("caller_upset")
+    escalated_export = json.loads(context.export_json())
+    assert escalated_export["escalation_reason"] == "caller_upset"
+    assert escalated_export["escalation_turn_number"] == 1
     assert datetime.fromisoformat(exported["conversation_start_time"])
     assert [turn["role"] for turn in exported["conversation_history"]] == [
         "user",

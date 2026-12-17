@@ -63,6 +63,42 @@ class LocalizedLine(StrictModel):
     hi: str = Field(min_length=1)
 
 
+class LocalizedPhrases(StrictModel):
+    """Caller phrases that identify one escalation intent in supported scripts."""
+
+    en: list[str] = Field(min_length=1)
+    hi: list[str] = Field(min_length=1)
+    roman_hi: list[str] = Field(min_length=1)
+
+
+class EscalationTriggers(StrictModel):
+    """Bilingual caller-language triggers for handoff offers and abusive conduct."""
+
+    human_request: LocalizedPhrases
+    upset: LocalizedPhrases
+    abuse: LocalizedPhrases
+    decline: LocalizedPhrases
+    sales_call: LocalizedPhrases
+    sales_contact: LocalizedPhrases
+
+
+class EscalationLines(StrictModel):
+    """Configured caller-facing lines for escalation and difficult calls."""
+
+    offer: LocalizedLine
+    declined: LocalizedLine
+    calm: LocalizedLine
+    warning: LocalizedLine
+    goodbye: LocalizedLine
+
+
+class EscalationConfig(StrictModel):
+    """Trigger phrases and all spoken lines for a respectful escalation flow."""
+
+    triggers: EscalationTriggers
+    lines: EscalationLines
+
+
 class LeadCapturePrompts(StrictModel):
     """Configured readback and refusal lines for sensitive contact details."""
 
@@ -87,6 +123,12 @@ class BookingPrompts(StrictModel):
     confirm_date: LocalizedLine
     clarify_full_date: LocalizedLine
     confirm_slot: LocalizedLine
+    escalation_call_slot: LocalizedLine
+    escalation_confirm_slot: LocalizedLine
+    escalation_confirm_date: LocalizedLine
+    escalation_ambiguous_kal: LocalizedLine
+    escalation_ambiguous_parso: LocalizedLine
+    escalation_clarify_full_date: LocalizedLine
     date_confirmation_required: LocalizedLine
     booking_confirmation_required: LocalizedLine
     slot_not_offered: LocalizedLine
@@ -226,6 +268,7 @@ class ScenarioConfig(StrictModel):
     limits: ScenarioLimits
     turn_handling: TurnHandlingConfig
     language_detection: LanguageDetectionConfig
+    escalation: EscalationConfig
 
     @field_validator("scenario")
     @classmethod

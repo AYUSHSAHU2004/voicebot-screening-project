@@ -30,8 +30,9 @@ class FakeGateSession:
         self.spoken: list[str] = []
         self.run_called = False
 
-    def say(self, text: str) -> FakeSpeech:
+    def say(self, text: str, **kwargs: object) -> FakeSpeech:
         """Record a configured redirect as spoken text."""
+        del kwargs
         self.spoken.append(text)
         return FakeSpeech()
 

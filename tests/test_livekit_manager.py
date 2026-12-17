@@ -5,7 +5,7 @@ import logging
 from types import SimpleNamespace
 
 import pytest
-from livekit.agents import stt
+from livekit.agents import StopResponse, stt
 from livekit.agents.llm.chat_context import ChatMessage
 
 from config.scenario import load_scenario
@@ -31,7 +31,11 @@ class FakeSpeech:
             "conversation_item_added",
             SimpleNamespace(item=ChatMessage(role="assistant", content=[self.session.spoken[-1]])),
         )
-        self.room.emit("participant_disconnected", SimpleNamespace(identity=self.caller_identity))
+        self.session.playout_completed.set()
+        if self.session.disconnect_after_speech:
+            self.room.emit(
+                "participant_disconnected", SimpleNamespace(identity=self.caller_identity)
+            )
 
 
 class FakeSession:
@@ -47,6 +51,8 @@ class FakeSession:
         self.speech: FakeSpeech | None = None
         self.agent: object | None = None
         self.listeners: dict[str, object] = {}
+        self.disconnect_after_speech = True
+        self.playout_completed = asyncio.Event()
 
     async def start(self, **kwargs: object) -> None:
         """Record that the session joined its room."""
@@ -68,8 +74,9 @@ class FakeSession:
         """Invoke the fake session callback for an event."""
         self.listeners[event](value)
 
-    def say(self, text: str) -> FakeSpeech:
+    def say(self, text: str, **kwargs: object) -> FakeSpeech:
         """Record spoken text and return a fake speech handle."""
+        del kwargs
         self.spoken.append(text)
         assert self.speech is not None
         return self.speech
@@ -250,3 +257,70 @@ def test_spoken_assistant_event_saves_actual_text_once() -> None:
     assert [turn["content"] for turn in context.conversation_history] == [
         "The blue folder is in the top drawer"
     ]
+
+
+def test_abuse_goodbye_ends_the_livekit_call_after_playout() -> None:
+    """The third abusive turn ends the call only after the configured goodbye is spoken."""
+    scenario = load_scenario("presale")
+    room = FakeRoom("abuse-room")
+    participant = SimpleNamespace(identity="caller-1")
+
+    class FakeJobContext:
+        """Provide a room and caller to the run_call entrypoint."""
+
+        def __init__(self) -> None:
+            self.room = room
+
+        async def wait_for_participant(self) -> SimpleNamespace:
+            """Return the connected test caller."""
+            return participant
+
+    sessions: list[FakeSession] = []
+
+    def session_factory(**kwargs: object) -> FakeSession:
+        """Create a fake session that stays connected until the agent ends the call."""
+        session = FakeSession(**kwargs)
+        session.disconnect_after_speech = False
+        sessions.append(session)
+        return session
+
+    async def exercise_call() -> tuple[ConversationContext, FakeSession]:
+        """Start a call, send three abusive turns, and wait for its goodbye cleanup."""
+        call_task = asyncio.create_task(
+            run_call(
+                FakeJobContext(),
+                scenario,
+                tts_factory=lambda *_args: object(),
+                stt_factory=lambda *_args: object(),
+                llm_factory=lambda *_args: object(),
+                session_factory=session_factory,
+            )
+        )
+        while not sessions or not sessions[0].started:
+            await asyncio.sleep(0)
+        session = sessions[0]
+        assert session.agent is not None
+        await session.playout_completed.wait()
+        agent = session.agent
+        for _ in range(3):
+            context = agent.conversation_context
+            text = scenario.escalation.triggers.abuse.en[0]
+            context.add_user_turn(text, "en")
+            try:
+                await agent.handle_user_text(text, session=session)
+            except StopResponse:
+                pass
+        context = await asyncio.wait_for(call_task, timeout=3)
+        return context, session
+
+    context, session = asyncio.run(exercise_call())
+
+    assert session.spoken == [
+        scenario.languages["en"].greeting,
+        scenario.escalation.lines.calm.en,
+        scenario.escalation.lines.warning.en,
+        scenario.escalation.lines.goodbye.en,
+    ]
+    assert session.closed
+    assert context.escalation_reason == "abusive_language"
+    assert context.runtime_state().end_call_after_reply

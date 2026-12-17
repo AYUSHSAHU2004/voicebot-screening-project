@@ -128,6 +128,12 @@ async def run_call(
                 record_conversation_item(context, item, seen_item_ids, logger)
                 if (
                     item.role == "assistant"
+                    and item.text_content
+                    and context.runtime_state().end_call_after_reply
+                ):
+                    caller_left.set()
+                if (
+                    item.role == "assistant"
                     and len(context.conversation_history) > previous_history_length
                     and agent is not None
                 ):

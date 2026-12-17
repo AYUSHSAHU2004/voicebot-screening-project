@@ -590,6 +590,166 @@ turn_handling:
 language_detection:
   confidence_threshold: 0.8
   minimum_word_count: 3
+escalation:
+  triggers:
+    human_request:
+      en:
+        - "I want to speak to a person"
+        - "Let me speak to a human"
+        - "Can I talk to someone"
+        - "I need a real person"
+        - "Please connect me with a person"
+        - "I want a representative"
+        - "Talk to your sales team"
+      hi:
+        - "मुझे किसी व्यक्ति से बात करनी है"
+        - "मुझे किसी इंसान से बात करनी है"
+        - "क्या मैं किसी से बात कर सकता हूँ"
+        - "कृपया मुझे किसी प्रतिनिधि से बात कराइए"
+        - "मुझे sales team से बात करनी है"
+        - "किसी व्यक्ति से बात करवाइए"
+      roman_hi:
+        - "mujhe kisi vyakti se baat karni hai"
+        - "mujhe kisi insaan se baat karni hai"
+        - "kya main kisi se baat kar sakta hoon"
+        - "kripya mujhe kisi representative se baat karaiye"
+        - "mujhe sales team se baat karni hai"
+        - "kisi vyakti se baat karvaiye"
+    upset:
+      en:
+        - "This is useless"
+        - "This isn't helping"
+        - "I'm frustrated"
+        - "I'm upset"
+        - "I'm getting annoyed"
+        - "You're not listening"
+        - "This is going nowhere"
+      hi:
+        - "यह बेकार है"
+        - "इससे मदद नहीं मिल रही"
+        - "मैं परेशान हूँ"
+        - "मैं नाराज़ हूँ"
+        - "आप मेरी बात नहीं सुन रहे हैं"
+        - "यह बात आगे नहीं बढ़ रही"
+        - "मुझे निराशा हो रही है"
+      roman_hi:
+        - "ye bekar hai"
+        - "isse madad nahi mil rahi"
+        - "main pareshan hoon"
+        - "main naraz hoon"
+        - "aap meri baat nahi sun rahe hain"
+        - "ye baat aage nahi badh rahi"
+        - "mujhe nirasha ho rahi hai"
+    abuse:
+      en:
+        - "You are an idiot"
+        - "You are stupid"
+        - "Shut up"
+        - "You stupid bot"
+        - "You are worthless"
+        - "You are a moron"
+        - "You are pathetic"
+      hi:
+        - "आप बेवकूफ़ हैं"
+        - "बकवास बंद करो"
+        - "चुप रहो"
+        - "आप नालायक हैं"
+        - "घटिया bot"
+        - "आपको कुछ नहीं आता"
+        - "बेवकूफ़ bot"
+      roman_hi:
+        - "aap bewakoof hain"
+        - "bakwas band karo"
+        - "chup raho"
+        - "aap nalayak hain"
+        - "ghatiya bot"
+        - "aapko kuch nahi aata"
+        - "bewakoof bot"
+    decline:
+      en:
+        - "No thanks"
+        - "Not now"
+        - "I don't want that"
+        - "Neither"
+        - "No need"
+        - "I'll continue here"
+        - "Maybe later"
+      hi:
+        - "नहीं धन्यवाद"
+        - "अभी नहीं"
+        - "मुझे यह नहीं चाहिए"
+        - "दोनों नहीं"
+        - "ज़रूरत नहीं"
+        - "यहीं जारी रखते हैं"
+        - "बाद में"
+      roman_hi:
+        - "nahi dhanyavaad"
+        - "abhi nahi"
+        - "mujhe yeh nahi chahiye"
+        - "dono nahi"
+        - "zaroorat nahi"
+        - "yahin jaari rakhte hain"
+        - "baad mein"
+    sales_call:
+      en:
+        - "Book a call with sales"
+        - "Schedule a call with sales"
+        - "Arrange a call with sales"
+        - "Help me book a sales call"
+        - "Schedule a call with the sales team"
+        - "Set up a call with our sales team"
+      hi:
+        - "sales team के साथ call book कीजिए"
+        - "sales team के साथ call तय कीजिए"
+        - "मुझे sales team के साथ call चाहिए"
+        - "मेरे लिए sales call book कीजिए"
+        - "sales team से बात करने का समय तय कीजिए"
+        - "हमारी sales team के साथ call रखिए"
+      roman_hi:
+        - "sales team ke saath call book kijiye"
+        - "sales team ke saath call tay kijiye"
+        - "mujhe sales team ke saath call chahiye"
+        - "mere liye sales call book kijiye"
+        - "sales team se baat karne ka samay tay kijiye"
+        - "hamari sales team ke saath call rakhiye"
+    sales_contact:
+      en:
+        - "Share the sales contact"
+        - "Give me the sales team's number"
+        - "I want their phone number"
+        - "Give me the contact details"
+        - "How can I contact sales"
+        - "Tell me the sales team's contact"
+      hi:
+        - "sales contact बताइए"
+        - "sales team का number दीजिए"
+        - "मुझे उनका phone number चाहिए"
+        - "contact details बताइए"
+        - "मैं sales team से कैसे संपर्क करूँ"
+        - "sales team का contact दीजिए"
+      roman_hi:
+        - "sales contact bataiye"
+        - "sales team ka number dijiye"
+        - "mujhe unka phone number chahiye"
+        - "contact details bataiye"
+        - "main sales team se kaise sampark karoon"
+        - "sales team ka contact dijiye"
+  lines:
+    offer:
+      en: "I can share the sales team's contact or help arrange a call with our sales team. Which would you prefer?"
+      hi: "मैं sales team का contact बता सकती हूँ या sales team के साथ call तय करने में मदद कर सकती हूँ। आप क्या पसंद करेंगे?"
+    declined:
+      en: "Of course. We can continue with your question."
+      hi: "बिलकुल। मैं आपकी मदद जारी रख सकती हूँ।"
+    calm:
+      en: "I hear that this has been frustrating. Please tell me what would help."
+      hi: "मैं समझ रही हूँ कि आप परेशान हैं। कृपया बताइए कि मैं आपकी कैसे मदद कर सकती हूँ।"
+    warning:
+      en: "I want to help. Please speak respectfully so we can continue."
+      hi: "मैं आपकी मदद करना चाहती हूँ। कृपया आप मुझसे सम्मानपूर्वक बात कीजिए।"
+    goodbye:
+      en: "I'm sorry this has been difficult. I'm ending the call now. Goodbye."
+      hi: "मैं आपकी बात समझती हूँ। अब मैं यह call समाप्त कर रही हूँ। नमस्ते।"
 booking:
   database_path: data/callsathi.sqlite3
   horizon_days: 14
@@ -613,6 +773,24 @@ booking:
     confirm_slot:
       en: "You chose {slot}. Should I book this slot?"
       hi: "आपने {slot} चुना है। क्या मैं यह slot book करूँ?"
+    escalation_call_slot:
+      en: "A call with our sales team at {slot}."
+      hi: "आपके लिए sales team के साथ call का समय {slot} है।"
+    escalation_confirm_slot:
+      en: "You chose a call with our sales team at {slot}. Should I book it?"
+      hi: "आपने sales team के साथ call के लिए {slot} चुना है। क्या मैं इसे book करूँ?"
+    escalation_confirm_date:
+      en: "Should I use {date} for a call with our sales team?"
+      hi: "क्या {date} sales team के साथ call के लिए आपके लिए ठीक है?"
+    escalation_ambiguous_kal:
+      en: "‘kal’ can mean {past_date} or {future_date}. For a call with our sales team, do you mean {future_date}?"
+      hi: "‘कल’ का अर्थ {past_date} या {future_date} हो सकता है। क्या sales team के साथ call के लिए आपकी तारीख {future_date} है?"
+    escalation_ambiguous_parso:
+      en: "‘parso’ can mean {past_date} or {future_date}. For a call with our sales team, do you mean {future_date}?"
+      hi: "‘परसों’ का अर्थ {past_date} या {future_date} हो सकता है। क्या sales team के साथ call के लिए आपकी तारीख {future_date} है?"
+    escalation_clarify_full_date:
+      en: "Please tell me the full weekday and calendar date for a call with our sales team."
+      hi: "कृपया आप sales team के साथ call के लिए दिन और पूरी तारीख बताइए।"
     date_confirmation_required:
       en: "Please confirm the full date before I check availability."
       hi: "Availability देखने से पहले कृपया पूरी तारीख की पुष्टि कीजिए।"

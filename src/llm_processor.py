@@ -15,10 +15,13 @@ from livekit.agents import (
 )
 from livekit.plugins import sarvam
 
-from config.scenario import ScenarioConfig, load_scenario
+from config.scenario import CONFIG_DIR, ScenarioConfig, load_scenario
 from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
 from src.stt_engine import handle_transcript_event
+
+_APPROVED_FACTS_TOKEN = "{{APPROVED_FACTS}}"
+_BOUNDARIES_TOKEN = "{{BOUNDARIES}}"
 
 
 def build_llm(scenario: ScenarioConfig | None = None) -> sarvam.LLM:
@@ -29,6 +32,34 @@ def build_llm(scenario: ScenarioConfig | None = None) -> sarvam.LLM:
         temperature=selected.limits.temperature,
         max_tokens=selected.limits.max_tokens,
     )
+
+
+def build_system_prompt(scenario: ScenarioConfig) -> str:
+    """Build the selected prompt and inject approved facts and redirects from its YAML."""
+    prompt_path = CONFIG_DIR / scenario.prompt_file
+    template = prompt_path.read_text(encoding="utf-8")
+    if scenario.scenario != "presale":
+        return template.strip()
+
+    if not 10 <= len(scenario.approved_facts) <= 15:
+        raise ValueError("Presale prompt requires between 10 and 15 approved facts")
+    if template.count(_APPROVED_FACTS_TOKEN) != 1:
+        raise ValueError("Presale prompt must contain exactly one approved-facts placeholder")
+    if template.count(_BOUNDARIES_TOKEN) != 1:
+        raise ValueError("Presale prompt must contain exactly one boundaries placeholder")
+
+    facts = "\n".join(
+        f"{fact.id} ({fact.topic}) EN: {fact.en} HI: {fact.hi}" for fact in scenario.approved_facts
+    )
+    boundaries = "\n".join(
+        f"{topic.topic}: English redirect: {topic.redirects['en']} "
+        f"Hindi redirect: {topic.redirects['hi']}"
+        for topic in scenario.out_of_scope
+    )
+    prompt = template.replace(_APPROVED_FACTS_TOKEN, facts).replace(_BOUNDARIES_TOKEN, boundaries)
+    if re.search(r"\{\{[^{}]+\}\}", prompt):
+        raise ValueError("Built presale prompt contains an unfilled placeholder")
+    return prompt.strip()
 
 
 def build_chat_context(context: ConversationContext) -> llm.ChatContext:
@@ -56,7 +87,7 @@ class PresaleAgent(Agent):
         self.seen_utterance_ids: set[str] = set()
         self.transcript_logger = transcript_logger or logging.getLogger("callsathi")
         super().__init__(
-            instructions=self._temporary_prompt(),
+            instructions=build_system_prompt(scenario),
             llm=self.llm_model,
             chat_ctx=build_chat_context(context),
         )
@@ -316,14 +347,6 @@ class PresaleAgent(Agent):
             language,
             language_config.voice,
             language_config.code,
-        )
-
-    def _temporary_prompt(self) -> str:
-        """Return the short Phase 8 prompt that Phase 14 will replace."""
-        return (
-            "You are a polite assistant for CallSathi. Use at most two short sentences, ask at "
-            "most one question per turn, and do not use lists or symbols. Be accurate and use "
-            "earlier conversation details when helpful."
         )
 
     def _language_instruction(self, language: str) -> str:

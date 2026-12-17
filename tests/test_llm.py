@@ -75,6 +75,18 @@ def test_build_llm_uses_scenario_limits(monkeypatch) -> None:
     }
 
 
+def test_presale_agent_uses_yaml_built_system_prompt() -> None:
+    """The production agent receives the system prompt built from scenario YAML."""
+    scenario = load_scenario("presale")
+    agent = llm_processor.PresaleAgent(
+        ConversationContext(conversation_id="prompt-call"),
+        scenario,
+        FakeLLM("Hello."),
+    )
+
+    assert agent.instructions == llm_processor.build_system_prompt(scenario)
+
+
 def test_fake_llm_gets_earlier_turns_and_reply_is_saved_once() -> None:
     """A reply request carries earlier turns and only the spoken answer is saved once."""
     context = ConversationContext(conversation_id="llm-call")

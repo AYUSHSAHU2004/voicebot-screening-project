@@ -1,12 +1,53 @@
 scenario: presale
 company: CallSathi
 product: CallSathi
-prompt_file: prompts/presale.md
+prompt_file: prompts/presale_system_prompt.txt
 allowed_topics:
   - customer call automation
   - business needs and call volumes
   - product capabilities and integrations
   - lead qualification and meeting scheduling
+approved_facts:
+  - id: product_name
+    topic: identity
+    en: The product is called CallSathi.
+    hi: "इस service का नाम CallSathi है।"
+  - id: customer_call_automation
+    topic: call_automation
+    en: CallSathi automates customer calls for businesses.
+    hi: "CallSathi businesses की customer calls automate करती है।"
+  - id: appointment_booking
+    topic: appointments
+    en: CallSathi can book appointments.
+    hi: "CallSathi appointments book कर सकती है।"
+  - id: appointment_rescheduling
+    topic: appointments
+    en: CallSathi can reschedule appointments.
+    hi: "CallSathi appointments reschedule कर सकती है।"
+  - id: appointment_cancellations
+    topic: appointments
+    en: CallSathi can cancel appointments.
+    hi: "CallSathi appointments cancel कर सकती है।"
+  - id: appointment_reminders
+    topic: reminders
+    en: CallSathi can send appointment reminders.
+    hi: "CallSathi appointment reminders दे सकती है।"
+  - id: common_questions
+    topic: customer_questions
+    en: CallSathi can answer common customer questions.
+    hi: "CallSathi ग्राहकों के आम सवालों के जवाब दे सकती है।"
+  - id: english_support
+    topic: languages
+    en: CallSathi supports English customer calls.
+    hi: "CallSathi English में customer calls संभाल सकती है।"
+  - id: hindi_support
+    topic: languages
+    en: CallSathi supports Hindi customer calls.
+    hi: "CallSathi Hindi में customer calls संभाल सकती है।"
+  - id: google_calendar
+    topic: integration
+    en: CallSathi works with Google Calendar.
+    hi: "CallSathi Google Calendar के साथ काम करती है।"
 out_of_scope:
   - topic: pricing commitments
     trigger_phrases: [exact price, guaranteed discount, price promise]

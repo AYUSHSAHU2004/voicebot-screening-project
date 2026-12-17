@@ -38,6 +38,15 @@ class QualificationField(StrictModel):
     order: int = Field(ge=1)
 
 
+class ApprovedFact(StrictModel):
+    """A short, approved product fact in English and Hindi."""
+
+    id: str = Field(min_length=1)
+    topic: str = Field(min_length=1)
+    en: str = Field(min_length=1)
+    hi: str = Field(min_length=1)
+
+
 class EndpointingConfig(StrictModel):
     """Timing limits for deciding when the caller has finished a turn."""
 
@@ -137,6 +146,7 @@ class ScenarioConfig(StrictModel):
     product: str = Field(min_length=1)
     prompt_file: str = Field(min_length=1)
     allowed_topics: list[str] = Field(min_length=1)
+    approved_facts: list[ApprovedFact] = Field(default_factory=list)
     out_of_scope: list[OutOfScopeTopic]
     qualification_fields: list[QualificationField]
     languages: dict[str, LanguageConfig] = Field(min_length=1)
@@ -155,6 +165,9 @@ class ScenarioConfig(StrictModel):
     @model_validator(mode="after")
     def language_voice_codes_match(self) -> "ScenarioConfig":
         """Ensure each configured voice speaker name identifies its language code."""
+        fact_ids = [fact.id for fact in self.approved_facts]
+        if len(fact_ids) != len(set(fact_ids)):
+            raise ValueError("approved_facts.id values must be unique")
         for language, settings in self.languages.items():
             language_code = settings.code.split("-", maxsplit=1)[0].lower()
             if language.lower() != language_code:

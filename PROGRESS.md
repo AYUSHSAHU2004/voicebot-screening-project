@@ -314,6 +314,30 @@ format check pass.
 Manual checks deferred: test the first-Hindi preference question and answer by voice, then run the
 five-fact live memory test after finishing the implementation phases.
 
+## Phase 14: product facts and system prompt (2026-12-17)
+
+Built:
+- Added an `ApprovedFact` schema and ten concise bilingual facts to `presale_config.yaml`, each with
+  a stable ID and topic. The facts cover CallSathi's customer-call automation, appointment handling,
+  reminders, common questions, English and Hindi calls, and Google Calendar. They contain no prices,
+  timelines, customer names or statistics.
+- Added `config/prompts/presale_system_prompt.txt` with the eight required sections. The prompt builder
+  injects approved facts and configured topic redirects from YAML at startup and rejects missing or
+  unfilled prompt placeholders.
+- `PresaleAgent` now uses the built prompt. It asks about the caller's business before describing
+  features, and directs questions about unlisted CallSathi details to the sales team with a meeting
+  offer.
+- Added offline fact/prompt checks and two `live` judge-LLM tests: a clinic presale conversation and
+  five questions about unlisted features. Both live tests remain skipped by default.
+
+Decision: the repository did not contain the assignment's exact scenario 1 transcript, so the live
+scenario test uses a clinic presale conversation to exercise the product and discovery requirements.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (101 passed, 3 live tests skipped); Ruff check and
+format check pass. The prompt-size test prints an estimate of about 1,250 tokens and 4,247 characters.
+Manual checks deferred: review the facts and full prompt below; after finishing implementation phases,
+run the scenario conversation and the five unlisted-feature checks against the live judge models.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -323,5 +347,7 @@ five-fact live memory test after finishing the implementation phases.
   the matching language and voice.
 - [ ] Phase 13: Test the first-Hindi language-choice question by voice; then run the five-fact
   cross-language live memory test.
+- [ ] Phase 14: Review the approved facts and prompt; later run the clinic presale scenario and five
+  unlisted-feature live judge checks.
 - Later phases: add each phase's manual check here when its implementation is completed; do these
   checks after finishing the implementation work.

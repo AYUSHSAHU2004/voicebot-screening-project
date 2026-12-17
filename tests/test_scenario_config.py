@@ -121,10 +121,10 @@ def _prepare_config(tmp_path: Path) -> tuple[Path, dict[str, object]]:
     scenarios_dir = config_root / "scenarios"
     scenarios_dir.mkdir(parents=True)
     shutil.copyfile(SCENARIO_FILES / "presale_config.yaml", scenarios_dir / "presale_config.yaml")
-    source_prompt = SCENARIO_FILES.parent / "prompts" / "presale.md"
+    source_prompt = SCENARIO_FILES.parent / "prompts" / "presale_system_prompt.txt"
     prompt_dir = config_root / "prompts"
     prompt_dir.mkdir()
-    shutil.copyfile(source_prompt, prompt_dir / "presale.md")
+    shutil.copyfile(source_prompt, prompt_dir / "presale_system_prompt.txt")
     config_path = scenarios_dir / "presale_config.yaml"
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     return scenarios_dir, raw
@@ -140,7 +140,7 @@ def _write_config(scenarios_dir: Path, raw: dict[str, object]) -> None:
 def test_missing_prompt_names_config_file_and_field(tmp_path: Path) -> None:
     """A missing prompt file is attributed to its scenario's prompt_file field."""
     scenarios_dir, raw = _prepare_config(tmp_path)
-    (scenarios_dir.parent / "prompts" / "presale.md").unlink()
+    (scenarios_dir.parent / "prompts" / "presale_system_prompt.txt").unlink()
     with pytest.raises(ScenarioConfigError) as exc_info:
         load_scenario("presale", scenarios_dir)
     message = str(exc_info.value)

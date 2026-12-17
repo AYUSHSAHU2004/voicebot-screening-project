@@ -36,6 +36,7 @@ class _ConversationRuntime:
     confirmed_offered_slot_ids: set[int] = field(default_factory=set)
     pending_booking_slot_id: int | None = None
     confirmed_booking_slot_id: int | None = None
+    booking_references: set[str] = field(default_factory=set)
 
 
 @dataclass

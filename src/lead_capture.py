@@ -176,8 +176,22 @@ def classify_user_intent(text: str, scenario: ScenarioConfig) -> str:
     if caller_words & out_of_scope_terms:
         return "out_of_scope"
 
-    meeting_terms = {"meeting", "demo", "sales"}
-    booking_terms = {"book", "schedule", "arrange", "set", "want", "would", "like", "तय", "बुक"}
+    meeting_terms = {"meeting", "demo", "sales", "slot", "followup"}
+    booking_terms = {
+        "book",
+        "booking",
+        "schedule",
+        "arrange",
+        "set",
+        "want",
+        "would",
+        "like",
+        "kijiye",
+        "karein",
+        "taya",
+        "तय",
+        "बुक",
+    }
     if caller_words & meeting_terms and caller_words & booking_terms:
         return "booking"
 

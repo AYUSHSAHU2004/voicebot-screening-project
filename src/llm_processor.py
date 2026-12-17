@@ -31,11 +31,47 @@ from src.booking import (
 from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
 from src.lead_capture import lead_capture_instruction, process_lead_turn, save_lead_values
-from src.scope_validator import InputCheck, check_input
+from src.scope_validator import InputCheck, OutputCheck, check_input, check_output
 from src.stt_engine import handle_transcript_event
 
 _APPROVED_FACTS_TOKEN = "{{APPROVED_FACTS}}"
 _BOUNDARIES_TOKEN = "{{BOUNDARIES}}"
+_ABBREVIATIONS = frozenset(
+    {
+        "mr",
+        "mrs",
+        "ms",
+        "dr",
+        "prof",
+        "sr",
+        "jr",
+        "st",
+        "vs",
+        "etc",
+        "e.g",
+        "i.e",
+        "a.m",
+        "p.m",
+        "u.s",
+        "u.k",
+        "inc",
+        "ltd",
+        "co",
+        "jan",
+        "feb",
+        "mar",
+        "apr",
+        "jun",
+        "jul",
+        "aug",
+        "sep",
+        "sept",
+        "oct",
+        "nov",
+        "dec",
+    }
+)
+_CLOSING_PUNCTUATION = frozenset("\"'”’»)]}")
 
 
 def build_llm(scenario: ScenarioConfig | None = None) -> sarvam.LLM:
@@ -82,6 +118,65 @@ def build_chat_context(context: ConversationContext) -> llm.ChatContext:
     for turn in context.conversation_history:
         chat_context.add_message(role=turn["role"], content=turn["content"])
     return chat_context
+
+
+def _drain_complete_sentences(text: str) -> tuple[list[str], str]:
+    """Split complete sentence strings while preserving decimals, times and abbreviations."""
+    sentences: list[str] = []
+    remainder = text
+    while (cut := _first_sentence_cut(remainder)) is not None:
+        sentence = remainder[:cut]
+        if sentence.strip():
+            sentences.append(sentence)
+        remainder = remainder[cut:]
+    return sentences, remainder
+
+
+def _first_sentence_cut(text: str) -> int | None:
+    """Return the first unambiguous sentence boundary, including Hindi danda."""
+    for index, character in enumerate(text):
+        if character in "?!।":
+            cursor = index + 1
+            while cursor < len(text) and text[cursor] in "?!।":
+                cursor += 1
+            while cursor < len(text) and text[cursor] in _CLOSING_PUNCTUATION:
+                cursor += 1
+            if cursor == len(text) or text[cursor].isspace():
+                while cursor < len(text) and text[cursor].isspace():
+                    cursor += 1
+                return cursor
+            continue
+
+        if character != ".":
+            continue
+        if index + 1 < len(text) and text[index + 1] == ".":
+            continue
+        if index > 0 and index + 1 < len(text):
+            if text[index - 1].isdigit() and text[index + 1].isdigit():
+                continue
+        if index == len(text) - 1 and index > 0 and text[index - 1].isdigit():
+            continue
+        if _is_abbreviation(text, index):
+            continue
+
+        cursor = index + 1
+        while cursor < len(text) and text[cursor] in _CLOSING_PUNCTUATION:
+            cursor += 1
+        if cursor == len(text) or text[cursor].isspace():
+            while cursor < len(text) and text[cursor].isspace():
+                cursor += 1
+            return cursor
+    return None
+
+
+def _is_abbreviation(text: str, period_index: int) -> bool:
+    """Identify common English abbreviations before treating a period as a sentence end."""
+    prefix = text[:period_index].rstrip()
+    match = re.search(r"([A-Za-z](?:[A-Za-z.]*)?)$", prefix)
+    if match is None:
+        return False
+    token = match.group(1).casefold().rstrip(".")
+    return token in _ABBREVIATIONS
 
 
 class PresaleAgent(Agent):
@@ -356,6 +451,7 @@ class PresaleAgent(Agent):
         runtime.confirmed_booking_slot_id = None
         runtime.confirmed_booking_date = None
         runtime.confirmed_offered_slot_ids.discard(slot_id)
+        runtime.booking_references.add(booking.reference)
         reference_line = booking_config.prompts.booking_reference.model_dump()[
             context.current_language
         ]
@@ -681,7 +777,7 @@ class PresaleAgent(Agent):
         tools: list[llm.Tool],
         model_settings: ModelSettings,
     ) -> AsyncGenerator[llm.ChatChunk | str | FlushSentinel, None]:
-        """Stream Sarvam's response using LiveKit's current model settings and history."""
+        """Stream only checked LLM sentences while preserving tool-call chunks."""
         runtime = self.conversation_context.runtime_state()
         if runtime.pending_language_prompt is not None:
             prompt = runtime.pending_language_prompt
@@ -714,12 +810,140 @@ class PresaleAgent(Agent):
             content=instruction,
             created_at=0,
         )
-        return self._chat_stream(
-            request_chat_ctx,
-            tools,
-            model_settings,
-            activity.session.conn_options.llm_conn_options,
+        return self._guard_output_stream(
+            self._chat_stream(
+                request_chat_ctx,
+                tools,
+                model_settings,
+                activity.session.conn_options.llm_conn_options,
+            )
         )
+
+    async def _guard_output_stream(
+        self, source: AsyncIterable[llm.ChatChunk | str | FlushSentinel]
+    ) -> AsyncGenerator[llm.ChatChunk | str | FlushSentinel, None]:
+        """Buffer model text to sentence boundaries and gate it before it reaches TTS."""
+        buffer = ""
+        try:
+            async for item in source:
+                if isinstance(item, str):
+                    buffer += item
+                    sentences, buffer = _drain_complete_sentences(buffer)
+                    for sentence in sentences:
+                        blocked = self._output_redirect_if_blocked(sentence)
+                        if blocked is not None:
+                            yield blocked
+                            return
+                        yield sentence
+                    continue
+
+                if not isinstance(item, llm.ChatChunk) or item.delta is None:
+                    yield item
+                    continue
+
+                delta = item.delta
+                if not delta.content:
+                    yield item
+                    continue
+
+                if delta.tool_calls:
+                    yield item.model_copy(
+                        update={"delta": delta.model_copy(update={"content": None})}
+                    )
+
+                buffer += delta.content
+                sentences, buffer = _drain_complete_sentences(buffer)
+                for sentence in sentences:
+                    blocked = self._output_redirect_if_blocked(sentence)
+                    if blocked is not None:
+                        yield blocked
+                        return
+                    yield sentence
+
+                if not delta.tool_calls and (delta.role is not None or delta.extra or item.usage):
+                    yield item.model_copy(
+                        update={"delta": delta.model_copy(update={"content": None})}
+                    )
+                elif delta.tool_calls and item.usage:
+                    yield llm.ChatChunk(id=item.id, usage=item.usage)
+
+            if buffer.strip():
+                remainder = buffer.strip()
+                blocked = self._output_redirect_if_blocked(remainder)
+                if blocked is not None:
+                    yield blocked
+                else:
+                    yield remainder
+        finally:
+            close = getattr(source, "aclose", None)
+            if close is not None:
+                await close()
+
+    def _output_redirect_if_blocked(self, sentence: str) -> str | None:
+        """Return a configured redirect when the checker blocks or cannot assess a sentence."""
+        context = self.conversation_context
+        try:
+            result = check_output(sentence, context, self.scenario)
+        except Exception:
+            self.transcript_logger.exception(
+                "output_scope_check_failed; blocking sentence and using YAML redirect"
+            )
+            result = OutputCheck(False, "output_check_failed", "checker_error")
+
+        if result.allowed:
+            return None
+
+        runtime = context.runtime_state()
+        caller_words = next(
+            (
+                str(turn["content"])
+                for turn in reversed(context.conversation_history)
+                if turn["role"] == "user"
+            ),
+            "",
+        )
+        violation = {
+            "turn": context.turn_count,
+            "topic": result.topic or "output_check_failed",
+            "layer": "output",
+            "caller_words": caller_words,
+            "assistant_sentence": sentence,
+        }
+        runtime.scope_violations.append(violation)
+        self.transcript_logger.warning(
+            "scope_violation turn=%s topic=%s layer=output caller_words=%r "
+            "assistant_sentence=%r reason=%s",
+            violation["turn"],
+            violation["topic"],
+            violation["caller_words"],
+            sentence,
+            result.reason,
+        )
+        return self._output_redirect(result.topic)
+
+    def _output_redirect(self, topic_name: str | None) -> str:
+        """Select the current-language YAML redirect for a blocked output sentence."""
+        context = self.conversation_context
+        language = context.current_language
+        if topic_name in {"unapproved_integration", "output_check_failed"}:
+            configured = self.scenario.output_guardrail_redirect
+            if configured is not None:
+                return getattr(configured, language)
+
+        topic = next(
+            (topic for topic in self.scenario.out_of_scope if topic.topic == topic_name), None
+        )
+        if topic is None:
+            topic = next(
+                (topic for topic in self.scenario.out_of_scope if topic.topic == "unrelated"),
+                self.scenario.out_of_scope[0],
+            )
+        variants = topic.redirect_options.get(language) or [topic.redirects[language]]
+        runtime = context.runtime_state()
+        previous_index = runtime.last_scope_redirect_index.get(topic.topic, -1)
+        redirect_index = (previous_index + 1) % len(variants)
+        runtime.last_scope_redirect_index[topic.topic] = redirect_index
+        return variants[redirect_index]
 
     async def _single_reply(
         self, text: str

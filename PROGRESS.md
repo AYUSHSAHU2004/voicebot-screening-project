@@ -436,6 +436,27 @@ and format check pass.
 Manual check pending: run assignment scenario 3 by voice, then ask twenty ordinary product and
 business questions and confirm none are blocked. Phase 19 remains pending its by-voice check.
 
+## Phase 20: Gate 2, check the answer (2026-12-17)
+
+Built:
+- Added `check_output()` to `src/scope_validator.py`. It blocks currency claims, amounts and
+  percentage discounts, delivery promises, configured competitor names, unapproved integrations,
+  and legal or compliance commitments. It recognizes English, Roman Hindi and Devanagari number
+  words, and permits caller-provided figures, meeting dates and confirmed booking references.
+- Added the presale competitor list and bilingual output-guardrail fallback to the YAML config.
+- `PresaleAgent.llm_node()` now buffers text through sentence boundaries, checks each complete
+  sentence before yielding it toward TTS, handles Hindi danda, and preserves decimals, times and
+  common abbreviations. A violation drops the remaining response and emits a configured redirect;
+  a checker error blocks the sentence and uses the fallback. Tool-call data passes through.
+- Added fake-LLM tests asserting on the TTS-facing stream for first- and later-sentence leaks in
+  English and Hindi, chunk-split leaks, Roman Hindi number phrases, tool calls, checker failures,
+  and 30 ordinary sentences including caller-provided numbers, a meeting date and a booking code.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest -q` (189 passed, 3 live tests skipped); Ruff check
+and format check pass.
+Manual check pending: by voice, confirm the bot redirects price, discount, timeline, competitor and
+unapproved-integration claims in English and Hindi without speaking the blocked claim.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -454,5 +475,7 @@ business questions and confirm none are blocked. Phase 19 remains pending its by
 - [ ] Phase 18: Review the redirects and have a fluent Hindi speaker read them aloud.
 - [ ] Phase 19: Run assignment scenario 3 by voice, then ask twenty ordinary product and business
   questions and confirm none are blocked.
+- [ ] Phase 20: By voice, probe price, discount, timeline, competitor and unapproved-integration
+  claims in English and Hindi; verify each blocked claim is replaced by a redirect before it is heard.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

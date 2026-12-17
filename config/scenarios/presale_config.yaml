@@ -7,6 +7,17 @@ allowed_topics:
   - business needs and call volumes
   - product capabilities and integrations
   - lead qualification and meeting scheduling
+competitor_names:
+  - Exotel
+  - MyOperator
+  - Knowlarity
+  - Ozonetel
+  - Yellow.ai
+  - Gupshup
+  - Twilio
+output_guardrail_redirect:
+  en: "The sales team can confirm that detail. I can arrange a meeting to discuss it."
+  hi: "उस जानकारी की पुष्टि sales team कर सकती है। आप चाहें तो मैं इसके लिए meeting तय कर सकती हूँ।"
 approved_facts:
   - id: product_name
     topic: identity

@@ -215,6 +215,8 @@ class ScenarioConfig(StrictModel):
     product: str = Field(min_length=1)
     prompt_file: str = Field(min_length=1)
     allowed_topics: list[str] = Field(min_length=1)
+    competitor_names: list[str] = Field(default_factory=list)
+    output_guardrail_redirect: LocalizedLine | None = None
     approved_facts: list[ApprovedFact] = Field(default_factory=list)
     lead_capture: LeadCapturePrompts | None = None
     booking: BookingConfig | None = None

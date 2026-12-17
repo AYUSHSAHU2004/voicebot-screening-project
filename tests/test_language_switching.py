@@ -166,7 +166,7 @@ def test_agent_logs_decision_and_does_not_apply_it(caplog: pytest.LogCaptureFixt
 def test_stt_node_reads_language_confidence_from_final_metadata(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Only a saved final transcript is evaluated, using confidence in Sarvam metadata."""
+    """The first Hindi final uses metadata and queues the preference prompt before forwarding."""
     event = stt.SpeechEvent(
         type=stt.SpeechEventType.FINAL_TRANSCRIPT,
         request_id="metadata-test",
@@ -212,7 +212,7 @@ def test_stt_node_reads_language_confidence_from_final_metadata(
         async for item in agent.stt_node([], ModelSettings()):
             forwarded.append(item)
             languages_at_yield.append(context.current_language)
-        assert languages_at_yield == ["hi"]
+        assert languages_at_yield == ["en"]
         return forwarded
 
     with caplog.at_level(logging.INFO, logger=logger.name):
@@ -221,10 +221,14 @@ def test_stt_node_reads_language_confidence_from_final_metadata(
     assert context.turn_count == 1
     assert "confidence=0.93" in caplog.text
     assert "action=switch target=hi" in caplog.text
-    assert context.current_language == "hi"
-    assert context.language_history[0]["from"] == "en"
-    assert context.language_history[0]["to"] == "hi"
-    assert tts_updates == [{"target_language_code": "hi-IN", "speaker": "simran_hi_conversation"}]
+    assert context.current_language == "en"
+    assert context.conversation_history[0]["language"] == "hi"
+    assert context.language_history == []
+    assert tts_updates == []
+    assert (
+        context.runtime_state().pending_language_prompt
+        == load_scenario("presale").languages["en"].language_preference_question
+    )
 
 
 def test_agent_resets_unsupported_streak_after_a_supported_turn() -> None:
@@ -247,7 +251,11 @@ def test_run_turn_calls_the_language_hook_before_session_run() -> None:
     class FakeAgent:
         """Capture the transcript hook input for one simulated turn."""
 
-        def evaluate_language(self, text: str, language: str, confidence: float | None) -> None:
+        def __init__(self) -> None:
+            """Give the helper the same per-call context as a real agent."""
+            self.conversation_context = ConversationContext(conversation_id="run-turn-helper")
+
+        def process_language_turn(self, text: str, language: str, confidence: float | None) -> None:
             """Record the language decision request."""
             calls.append(("language", text, language, confidence))
 
@@ -259,9 +267,11 @@ def test_run_turn_calls_the_language_hook_before_session_run() -> None:
             calls.append(("run", user_input))
             return "completed"
 
-    result = asyncio.run(run_turn(FakeSession(), FakeAgent(), "hello there friend", "en", 0.9))
+    fake_agent = FakeAgent()
+    result = asyncio.run(run_turn(FakeSession(), fake_agent, "hello there friend", "en", 0.9))
     assert result == "completed"
     assert calls == [
         ("language", "hello there friend", "en", 0.9),
         ("run", "hello there friend"),
     ]
+    assert fake_agent.conversation_context.turn_count == 1

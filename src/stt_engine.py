@@ -21,6 +21,18 @@ def build_stt(scenario: ScenarioConfig | None = None) -> sarvam.STTRealtime:
     )
 
 
+def transcript_language(detected_language: str | None, current_language: str) -> str:
+    """Map a transcript's language tag to en/hi for the per-message history field."""
+    if not detected_language:
+        return current_language
+    base_language = detected_language.lower().replace("_", "-").split("-", maxsplit=1)[0]
+    if base_language in {"hi", "ur", "hindi", "urdu"}:
+        return "hi"
+    if base_language in {"en", "english"}:
+        return "en"
+    return current_language
+
+
 def handle_transcript_event(
     context: ConversationContext,
     event: stt.SpeechEvent,
@@ -47,5 +59,8 @@ def handle_transcript_event(
     if utterance_id in seen_utterance_ids:
         return False
     seen_utterance_ids.add(utterance_id)
-    context.add_user_turn(transcript, context.current_language)
+    context.add_user_turn(
+        transcript,
+        transcript_language(speech_data.language, context.current_language),
+    )
     return True

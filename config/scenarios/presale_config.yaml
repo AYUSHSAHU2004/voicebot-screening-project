@@ -40,6 +40,7 @@ languages:
     voice: simran_en_customer
     pace: 1.0
     greeting: "Hello, welcome to CallSathi. I’m Simran. How can I help you with your business calls today?"
+    language_preference_question: "Would you prefer English or Hindi?"
     fallback_lines:
       - "I’m sorry, I didn’t catch that. Could you please say it again?"
       - "Would you like to continue in English or Hindi?"
@@ -48,6 +49,7 @@ languages:
     voice: simran_hi_conversation
     pace: 1.0
     greeting: "नमस्ते, CallSathi में आपका स्वागत है। मैं सिमरन हूँ। आज आपके business calls के लिए मैं आपकी कैसे मदद कर सकती हूँ?"
+    language_preference_question: "आप English में बात करना चाहेंगे या Hindi में?"
     fallback_lines:
       - "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया इसे दोहरा सकते हैं?"
       - "क्या आप हिंदी में बात करना चाहेंगे या अंग्रेज़ी में?"

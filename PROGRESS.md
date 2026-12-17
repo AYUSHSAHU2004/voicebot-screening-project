@@ -292,6 +292,28 @@ Verified: `.venv\\Scripts\\python.exe -m pytest` (87 passed); Ruff check and for
 Manual check deferred: complete a 12-turn English-Hindi-English-Hindi call and confirm each reply
 uses the matching language and voice.
 
+## Phase 13: confirm language and remember (2026-12-17)
+
+Built:
+- Added a short English/Hindi language-choice line to every scenario's YAML. The agent says the
+  exact configured line when the first Hindi sentence needs confirmation or a detector decision is
+  `ask`.
+- Preference answers work in English, Hindi, Roman Hindi (`koi bhi`) and `whichever`. An unclear
+  answer keeps the current language and clears the wait state, so the prompt does not loop.
+- A caller question held while asking for a language choice is passed to the next LLM request after
+  the preference is settled. Caller and assistant turns remain in the shared history with their
+  respective language tags; transient preference state stays outside the exported JSON shape.
+- `tests/helpers.py` now records a test caller turn and invokes the same `process_language_turn()`
+  path used by `stt_node` before `session.run()`. Text scenario tests cover one prompt, answer
+  handling, no-loop fallback and answering the held question.
+- Added `tests/test_live_language_memory.py`, marked `live`, with five English facts recalled in
+  separate Hindi questions. It was not run against the API.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (98 passed, 1 live test skipped); Ruff check and
+format check pass.
+Manual checks deferred: test the first-Hindi preference question and answer by voice, then run the
+five-fact live memory test after finishing the implementation phases.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -299,5 +321,7 @@ uses the matching language and voice.
   English in this phase.
 - [ ] Phase 12: Complete a 12-turn English-Hindi-English-Hindi call and confirm each reply uses
   the matching language and voice.
+- [ ] Phase 13: Test the first-Hindi language-choice question by voice; then run the five-fact
+  cross-language live memory test.
 - Later phases: add each phase's manual check here when its implementation is completed; do these
   checks after finishing the implementation work.

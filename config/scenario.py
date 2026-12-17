@@ -93,6 +93,7 @@ class LanguageConfig(StrictModel):
     pace: float = Field(gt=0)
     greeting: str = Field(min_length=1)
     fallback_lines: list[str] = Field(min_length=1)
+    language_preference_question: str = Field(min_length=1)
 
     @field_validator("greeting")
     @classmethod
@@ -106,6 +107,14 @@ class LanguageConfig(StrictModel):
     @classmethod
     def voice_not_blank(cls, value: str) -> str:
         """Reject a voice containing only whitespace."""
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+    @field_validator("language_preference_question")
+    @classmethod
+    def language_preference_question_not_blank(cls, value: str) -> str:
+        """Reject a language-choice line containing only whitespace."""
         if not value.strip():
             raise ValueError("must not be blank")
         return value

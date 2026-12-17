@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from src.stt_engine import transcript_language
+
 
 async def run_turn(
     session: Any,
@@ -11,5 +13,7 @@ async def run_turn(
     confidence: float | None,
 ) -> Any:
     """Run the agent's transcript hook before submitting text through AgentSession.run."""
-    agent.evaluate_language(text, language, confidence)
+    context = agent.conversation_context
+    context.add_user_turn(text, transcript_language(language, context.current_language))
+    agent.process_language_turn(text, language, confidence)
     return await session.run(user_input=text)

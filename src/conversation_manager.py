@@ -11,6 +11,18 @@ def _now() -> datetime:
 
 
 @dataclass
+class _ConversationRuntime:
+    """Per-call transient state omitted from the stable conversation JSON schema."""
+
+    unsupported_language_streak: int = 0
+    language_preference_asked: bool = False
+    awaiting_language_preference: bool = False
+    pending_language_prompt: str | None = None
+    pending_question_after_language: str | None = None
+    pending_response_instruction: str | None = None
+
+
+@dataclass
 class ConversationContext:
     """State owned by one conversation, including its turns and language changes."""
 
@@ -43,6 +55,15 @@ class ConversationContext:
         self._validate_language(turn_language)
         self.conversation_history.append(self._turn("assistant", content, turn_language))
 
+    def set_latest_user_turn_language(self, language: str) -> bool:
+        """Update the newest caller item with the detected language; return whether one exists."""
+        self._validate_language(language)
+        for turn in reversed(self.conversation_history):
+            if turn["role"] == "user":
+                turn["language"] = language
+                return True
+        return False
+
     def attach_turn_metrics(
         self,
         role: str,
@@ -74,13 +95,21 @@ class ConversationContext:
 
     def unsupported_language_streak(self) -> int:
         """Return this call's consecutive unsupported-language count without exporting it."""
-        return getattr(self, "_unsupported_language_streak", 0)
+        return self.runtime_state().unsupported_language_streak
 
     def set_unsupported_language_streak(self, count: int) -> None:
         """Store this call's unsupported-language count outside the ten-field JSON shape."""
         if count < 0:
             raise ValueError("unsupported language streak cannot be negative")
-        self._unsupported_language_streak = count
+        self.runtime_state().unsupported_language_streak = count
+
+    def runtime_state(self) -> _ConversationRuntime:
+        """Return the lazily created, per-call transient state without exporting it."""
+        runtime = getattr(self, "_runtime_state", None)
+        if runtime is None:
+            runtime = _ConversationRuntime()
+            self._runtime_state = runtime
+        return runtime
 
     def export_json(self, indent: int | None = 2) -> str:
         """Serialize all ten context fields to JSON with ISO-8601 timestamps."""

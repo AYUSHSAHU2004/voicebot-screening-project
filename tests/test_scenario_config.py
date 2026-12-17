@@ -40,6 +40,11 @@ def test_all_scenario_files_load(scenario: str) -> None:
     assert config.turn_handling.preemptive_generation.enabled is False
     assert config.language_detection.confidence_threshold == 0.8
     assert config.language_detection.minimum_word_count == 3
+    english_question = config.languages["en"].language_preference_question
+    assert "English" in english_question and "Hindi" in english_question
+    hindi_question = config.languages["hi"].language_preference_question
+    assert "English" in hindi_question and "Hindi" in hindi_question
+    assert "\u0906\u092a" in hindi_question
 
 
 @pytest.mark.parametrize("scenario", ["presale", "sales", "marketing"])

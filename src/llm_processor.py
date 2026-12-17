@@ -1,6 +1,7 @@
 """Build the configured Sarvam LLM and a context-aware CallSathi agent."""
 
 import logging
+import re
 from collections.abc import AsyncGenerator, AsyncIterable
 
 from livekit import rtc
@@ -74,15 +75,13 @@ class PresaleAgent(Agent):
             if stored and event.alternatives:
                 alternative = event.alternatives[0]
                 confidence = (alternative.metadata or {}).get("language_confidence")
-                decision = self.evaluate_language(
+                self.process_language_turn(
                     alternative.text,
                     alternative.language,
                     confidence
                     if isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
                     else None,
                 )
-                if decision.action == "switch" and decision.target_language is not None:
-                    self.apply_language(decision.target_language)
             yield event
 
     def evaluate_language(
@@ -121,6 +120,178 @@ class PresaleAgent(Agent):
             decision.reason,
         )
         return decision
+
+    def process_language_turn(
+        self,
+        text: str,
+        detected_language: str | None,
+        confidence: float | None,
+    ) -> LanguageDecision:
+        """Resolve preference answers, queue YAML prompts, and apply valid language switches."""
+        runtime = self.conversation_context.runtime_state()
+        if runtime.awaiting_language_preference:
+            return self._resolve_language_preference(text)
+
+        decision = self.evaluate_language(text, detected_language, confidence)
+        if decision.reason in {
+            "explicit_language_request",
+            "explicit_request_already_current",
+        }:
+            runtime.language_preference_asked = True
+            if decision.action == "switch" and decision.target_language is not None:
+                self.apply_language(decision.target_language)
+            return decision
+
+        if decision.action == "ask":
+            self._queue_language_preference(text, "uncertain_detection")
+            return decision
+
+        if not runtime.language_preference_asked and self._is_hindi_sentence(
+            text, detected_language, decision
+        ):
+            self._queue_language_preference(text, "first_hindi_sentence")
+            return LanguageDecision("ask", None, "first_hindi_sentence_preference")
+
+        if decision.action == "switch" and decision.target_language is not None:
+            self.apply_language(decision.target_language)
+        return decision
+
+    def _queue_language_preference(self, text: str, reason: str) -> None:
+        """Queue one localized YAML question and remember any caller question to answer later."""
+        context = self.conversation_context
+        runtime = context.runtime_state()
+        runtime.language_preference_asked = True
+        runtime.awaiting_language_preference = True
+        runtime.pending_language_prompt = self.scenario.languages[
+            context.current_language
+        ].language_preference_question
+        if self._contains_question(text):
+            runtime.pending_question_after_language = text
+        self.transcript_logger.info(
+            "language_preference_prompt reason=%s language=%s",
+            reason,
+            context.current_language,
+        )
+
+    def _resolve_language_preference(self, text: str) -> LanguageDecision:
+        """Accept either-language preference answers and fall back without repeating the prompt."""
+        context = self.conversation_context
+        runtime = context.runtime_state()
+        current_language = context.current_language
+        selected_language = self._parse_language_preference(text, current_language)
+        if self._contains_question(text):
+            runtime.pending_question_after_language = text
+
+        if selected_language is None:
+            runtime.pending_response_instruction = (
+                "The caller's language-choice answer was unclear. Continue in the current language "
+                "and do not repeat the language-preference question."
+            )
+            decision = LanguageDecision("stay", None, "unclear_language_preference_answer")
+        else:
+            if selected_language != current_language:
+                self.apply_language(selected_language)
+            runtime.pending_response_instruction = (
+                "The caller has settled the language preference. Continue in the current language "
+                "and do not ask the language-preference question again."
+            )
+            decision = LanguageDecision(
+                "switch" if selected_language != current_language else "stay",
+                selected_language if selected_language != current_language else None,
+                "language_preference_answer",
+            )
+
+        runtime.awaiting_language_preference = False
+        runtime.pending_language_prompt = None
+        context.set_unsupported_language_streak(0)
+        self.transcript_logger.info(
+            "language_preference_answer selected=%s current=%s clear=%s",
+            selected_language,
+            context.current_language,
+            selected_language is not None,
+        )
+        return decision
+
+    def _parse_language_preference(self, text: str, current_language: str) -> str | None:
+        """Parse English, Hindi and either-language answers without using STT language labels."""
+        lowered = text.lower()
+        any_language_patterns = (
+            r"\b(?:koi bhi|koee bhi|whichever|either|any|whatever)\b",
+            r"कोई भी|जो भी",
+        )
+        if any(re.search(pattern, lowered) for pattern in any_language_patterns):
+            return current_language
+
+        english_patterns = (r"\benglish\b", r"\b(?:angrezi|inglish)\b", r"अंग्रेज़ी|अंग्रेजी|इंग्लिश")
+        if any(re.search(pattern, lowered) for pattern in english_patterns):
+            return "en"
+
+        hindi_patterns = (r"\bhindi\b", r"\bhindee\b", r"हिंदी|हिन्दी")
+        if any(re.search(pattern, lowered) for pattern in hindi_patterns):
+            return "hi"
+        return None
+
+    def _is_hindi_sentence(
+        self,
+        text: str,
+        detected_language: str | None,
+        decision: LanguageDecision,
+    ) -> bool:
+        """Recognize a Hindi sentence from STT, Devanagari, or multiple Roman Hindi cues."""
+        if decision.target_language == "hi":
+            return True
+        words = re.findall(r"[a-z]+|[\u0900-\u097f]+", text.lower())
+        if len(words) < self.scenario.language_detection.minimum_word_count:
+            return False
+        detected_base = (detected_language or "").lower().replace("_", "-").split("-", 1)[0]
+        if detected_base in {"hi", "ur", "hindi", "urdu"}:
+            return True
+        if re.search(r"[\u0900-\u097f]", text):
+            return True
+        roman_hindi_cues = {
+            "aap",
+            "aapka",
+            "aapki",
+            "aapke",
+            "baat",
+            "chahiye",
+            "hai",
+            "hain",
+            "hoon",
+            "kya",
+            "kijiye",
+            "karna",
+            "karni",
+            "karein",
+            "mein",
+            "mera",
+            "meri",
+            "mujhe",
+            "nahi",
+            "nahin",
+            "sakti",
+            "sakte",
+            "kaise",
+            "kaun",
+            "kitna",
+            "kitni",
+            "hum",
+            "hamara",
+            "hamari",
+            "hamare",
+        }
+        return len(set(words) & roman_hindi_cues) >= 2
+
+    def _contains_question(self, text: str) -> bool:
+        """Recognize common English and Hindi questions even without a question mark."""
+        if "?" in text or "？" in text:
+            return True
+        words = set(re.findall(r"[a-z]+", text.lower()))
+        english_question_words = {"what", "how", "who", "when", "where", "why", "which"}
+        hindi_question_words = {"kya", "kaise", "kahan", "kab", "kyon", "kitna", "kitni"}
+        if words & english_question_words or words & hindi_question_words:
+            return True
+        return bool(re.search(r"क्या|कैसे|कहाँ|कब|क्यों|कितना|कितनी|कितने|कौन", text))
 
     def apply_language(self, language: str) -> None:
         """Change the active TTS language and speaker, then record the context switch."""
@@ -174,11 +345,27 @@ class PresaleAgent(Agent):
         model_settings: ModelSettings,
     ) -> AsyncGenerator[llm.ChatChunk | str | FlushSentinel, None]:
         """Stream Sarvam's response using LiveKit's current model settings and history."""
+        runtime = self.conversation_context.runtime_state()
+        if runtime.pending_language_prompt is not None:
+            prompt = runtime.pending_language_prompt
+            runtime.pending_language_prompt = None
+            return self._single_reply(prompt)
+
         activity = self._get_activity_or_raise()
+        instruction = self._language_instruction(self.conversation_context.current_language)
+        if runtime.pending_response_instruction is not None:
+            instruction += " " + runtime.pending_response_instruction
+            runtime.pending_response_instruction = None
+        if runtime.pending_question_after_language is not None:
+            instruction += (
+                " Answer the caller's pending question now: "
+                + runtime.pending_question_after_language
+            )
+            runtime.pending_question_after_language = None
         request_chat_ctx = chat_ctx.copy()
         request_chat_ctx.add_message(
             role="system",
-            content=self._language_instruction(self.conversation_context.current_language),
+            content=instruction,
             created_at=0,
         )
         return self._chat_stream(
@@ -187,6 +374,12 @@ class PresaleAgent(Agent):
             model_settings,
             activity.session.conn_options.llm_conn_options,
         )
+
+    async def _single_reply(
+        self, text: str
+    ) -> AsyncGenerator[llm.ChatChunk | str | FlushSentinel, None]:
+        """Yield one exact YAML line without asking the LLM to paraphrase it."""
+        yield text
 
     async def _chat_stream(
         self,

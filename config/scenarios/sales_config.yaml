@@ -19,12 +19,14 @@ languages:
     voice: placeholder_en_voice
     pace: 1.0
     greeting: "Hello, welcome to YOUR_PRODUCT. How can I help you?"
+    language_preference_question: "Would you prefer English or Hindi?"
     fallback_lines: ["Could you please repeat that?"]
   hi:
     code: hi-IN
     voice: placeholder_hi_voice
     pace: 1.0
     greeting: "नमस्ते, YOUR_PRODUCT में आपका स्वागत है। मैं आपकी किस तरह मदद कर सकती हूँ?"
+    language_preference_question: "आप English में बात करना चाहेंगे या Hindi में?"
     fallback_lines: ["माफ़ कीजिए, क्या आप कृपया अपनी बात दोहरा सकते हैं?"]
 limits:
   max_tokens: 300

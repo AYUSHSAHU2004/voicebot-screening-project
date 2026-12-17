@@ -504,6 +504,11 @@ Built:
 
 Verified: `.venv\Scripts\python.exe -m pytest -q` (213 passed, 3 live tests skipped); Ruff check
 and format check pass.
+Fix (2026-12-18): the abuse count no longer resets on a polite turn. Before, any non-abusive turn
+set it back to 0, so a caller who alternated insults with normal sentences only ever got the calm
+reply. Now the count lasts the whole call: the 2nd abusive turn gets the warning and the 3rd the
+goodbye, whatever comes in between. New test: abuse, polite, abuse, polite, abuse in English,
+Devanagari and Roman Hindi (fails with the old reset, passes now). 220 passed, 3 live skipped; Ruff clean.
 Manual check pending: by voice in English and Hindi, test three restricted questions, one in-scope
 reset, frustration, a person request, declining the offer, choosing contact, booking a sales call,
 no-slot fallback, and the abusive calm-warning-goodbye sequence. Confirm the goodbye ends the call.

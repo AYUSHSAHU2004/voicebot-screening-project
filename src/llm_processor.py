@@ -28,6 +28,7 @@ from src.booking import (
     has_booking_request,
     process_booking_turn,
 )
+from src.call_records import CallRecordWriter
 from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
 from src.lead_capture import lead_capture_instruction, process_lead_turn, save_lead_values
@@ -72,6 +73,17 @@ _ABBREVIATIONS = frozenset(
     }
 )
 _CLOSING_PUNCTUATION = frozenset("\"'”’»)]}")
+
+
+def _scope_result_label(result: InputCheck) -> str:
+    """Map the input gate result to a stable record label."""
+    if result.match == "none":
+        return "in_scope"
+    if result.has_allowed_part:
+        return "mixed"
+    if result.match == "possible":
+        return "possible"
+    return "out_of_scope"
 
 
 def build_llm(scenario: ScenarioConfig | None = None) -> sarvam.LLM:
@@ -189,6 +201,7 @@ class PresaleAgent(Agent):
         llm_model: llm.LLM | None = None,
         transcript_logger: logging.Logger | None = None,
         booking_db_path: Path | str | None = None,
+        call_record_writer: CallRecordWriter | None = None,
     ) -> None:
         """Configure the LLM agent with the selected scenario and saved call history."""
         self.conversation_context = context
@@ -196,6 +209,7 @@ class PresaleAgent(Agent):
         self.llm_model = llm_model or build_llm(scenario)
         self.seen_utterance_ids: set[str] = set()
         self.transcript_logger = transcript_logger or logging.getLogger("callsathi")
+        self.call_record_writer = call_record_writer
         self.booking_db_path = (
             Path(booking_db_path)
             if booking_db_path is not None
@@ -231,6 +245,8 @@ class PresaleAgent(Agent):
         session: object | None = None,
     ) -> InputCheck:
         """Gate one caller turn, redirect clear violations, and fail open on gate errors."""
+        result: InputCheck | None = None
+        user_record_scheduled = False
         try:
             result = check_input(text, self.scenario)
             context = self.conversation_context
@@ -297,6 +313,9 @@ class PresaleAgent(Agent):
                         residual_result.restricted_part,
                     )
 
+            self._save_user_turn_record(text, result, new_message)
+            user_record_scheduled = True
+
             is_clear_out_of_scope = (
                 result.match == "clear" and result.topic is not None and not result.has_allowed_part
             )
@@ -321,6 +340,8 @@ class PresaleAgent(Agent):
                     violation["caller_words"],
                 )
 
+            # The abuse count is for the whole call: a polite turn in between does not reset it,
+            # so a caller who alternates still reaches the warning and the goodbye.
             if self._matches_escalation_phrases(text, triggers.abuse):
                 runtime.abusive_turn_count += 1
                 line_config = self.scenario.escalation.lines
@@ -340,7 +361,6 @@ class PresaleAgent(Agent):
                     escalation_reason="abusive_language",
                 )
 
-            runtime.abusive_turn_count = 0
             escalation_reason = None
             if self._matches_escalation_phrases(text, triggers.human_request):
                 escalation_reason = "requested_person"
@@ -389,10 +409,60 @@ class PresaleAgent(Agent):
         except StopResponse:
             raise
         except Exception:
+            if not user_record_scheduled:
+                self._save_user_turn_record(
+                    text,
+                    result or InputCheck(None, "none", False),
+                    new_message,
+                    scope_result="unknown",
+                )
             self.transcript_logger.exception(
                 "scope_gate_failed; allowing the caller turn to reach the LLM"
             )
             return InputCheck(None, "none", False)
+
+    def _save_user_turn_record(
+        self,
+        text: str,
+        result: InputCheck,
+        new_message: llm.ChatMessage | None,
+        *,
+        scope_result: str | None = None,
+    ) -> None:
+        """Attach gate metadata and queue a caller-turn record without waiting for disk I/O."""
+        context = self.conversation_context
+        turn_text = text.strip()
+        history_index = context.latest_turn_index("user", turn_text)
+        if history_index is None:
+            context.add_user_turn(turn_text, context.current_language)
+        label = scope_result or _scope_result_label(result)
+        history_index = context.update_latest_turn_metadata(
+            "user",
+            turn_text,
+            {"topic": result.topic, "scope_result": label},
+        )
+        if history_index is None:
+            return
+        if new_message is not None:
+            metrics = {
+                name: (
+                    None
+                    if new_message.metrics.get(name) is None
+                    else new_message.metrics[name] * 1000
+                )
+                for name in (
+                    "e2e_latency",
+                    "transcription_delay",
+                    "llm_node_ttft",
+                    "tts_node_ttfb",
+                )
+            }
+            context.attach_turn_metrics(
+                "user",
+                turn_text,
+                {f"{name}_ms": value for name, value in metrics.items()},
+                new_message.interrupted,
+            )
 
     def _matches_escalation_phrases(self, text: str, phrases: LocalizedPhrases) -> bool:
         """Match configured English, Devanagari or Roman Hindi caller phrases."""
@@ -443,10 +513,16 @@ class PresaleAgent(Agent):
             active_turn_ctx.add_message(role="user", content=text)
 
         latest_turn = context.conversation_history[-1] if context.conversation_history else None
-        if not (latest_turn and latest_turn["role"] == "user" and latest_turn["content"] == text):
-            context.add_user_turn(text, context.current_language)
+        turn_text = text.strip()
+        if not (
+            latest_turn and latest_turn["role"] == "user" and latest_turn["content"] == turn_text
+        ):
+            context.add_user_turn(turn_text, context.current_language)
         if escalation_reason is not None:
             context.mark_escalated(escalation_reason)
+        history_index = context.latest_turn_index("user", turn_text)
+        if self.call_record_writer is not None and history_index is not None:
+            self.call_record_writer.schedule_turn(history_index)
         await self.update_chat_ctx(active_turn_ctx)
 
         active_session = session or self.session
@@ -614,6 +690,7 @@ class PresaleAgent(Agent):
         runtime.confirmed_booking_date = None
         runtime.confirmed_offered_slot_ids.discard(slot_id)
         runtime.booking_references.add(booking.reference)
+        runtime.latest_booking_reference = booking.reference
         reference_line = booking_config.prompts.booking_reference.model_dump()[
             context.current_language
         ]
@@ -664,12 +741,20 @@ class PresaleAgent(Agent):
             if stored and event.alternatives:
                 alternative = event.alternatives[0]
                 confidence = (alternative.metadata or {}).get("language_confidence")
+                normalized_confidence = (
+                    confidence
+                    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                    else None
+                )
+                self.conversation_context.update_latest_turn_metadata(
+                    "user",
+                    alternative.text.strip(),
+                    {"detection_confidence": normalized_confidence},
+                )
                 self.process_language_turn(
                     alternative.text,
                     alternative.language,
-                    confidence
-                    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
-                    else None,
+                    normalized_confidence,
                 )
             yield event
 

@@ -241,6 +241,39 @@ def test_abusive_sequence_uses_calm_warning_and_goodbye_in_both_languages() -> N
         assert context.runtime_state().end_call_after_reply
 
 
+@pytest.mark.parametrize(
+    ("language", "script", "polite_question"),
+    [
+        ("en", "en", "How can CallSathi help with appointment reminders?"),
+        ("hi", "hi", "क्या CallSathi appointment reminders में मदद कर सकती है?"),
+        ("hi", "roman_hi", "क्या CallSathi appointment reminders में मदद कर सकती है?"),
+    ],
+)
+def test_polite_turns_between_abuse_do_not_reset_the_sequence(
+    language: str, script: str, polite_question: str
+) -> None:
+    """Abuse, polite, abuse, polite, abuse still ends with the warning and the goodbye."""
+    agent, context, scenario = _make_agent(language)
+    session = FakeSession()
+    abuse = _phrase(scenario, "abuse", script)
+
+    for turn_text in (abuse, polite_question, abuse, polite_question):
+        asyncio.run(_submit_turn(agent, context, session, turn_text))
+    assert not context.runtime_state().end_call_after_reply
+    assert asyncio.run(_submit_turn(agent, context, session, abuse))
+
+    lines = scenario.escalation.lines
+    assert session.spoken == [
+        lines.calm.model_dump()[language],
+        lines.warning.model_dump()[language],
+        lines.goodbye.model_dump()[language],
+    ]
+    assert session.normal_turns == [polite_question, polite_question]
+    assert context.runtime_state().abusive_turn_count == 3
+    assert context.runtime_state().end_call_after_reply
+    assert context.escalation_reason == "abusive_language"
+
+
 def test_sales_call_choice_selects_existing_booking_flow() -> None:
     """Choosing the sales-call option activates Phase 16 scheduling, not an immediate promise."""
     agent, context, scenario = _make_agent("en")

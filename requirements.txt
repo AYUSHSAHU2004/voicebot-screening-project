@@ -4,6 +4,8 @@
 # Voice agent: LiveKit Agents 1.9.x with the Sarvam plugin (never 2.x)
 livekit-agents[sarvam]==1.9.3
 livekit-plugins-sarvam==1.9.3
+# Krisp noise filter; 0.5.3 is the last release that accepts livekit-agents 1.9.3 (0.5.4 needs 1.9.4)
+livekit-plugins-krisp==0.5.3
 
 # Settings from .env
 pydantic==2.14.4

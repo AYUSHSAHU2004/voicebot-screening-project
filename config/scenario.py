@@ -251,6 +251,15 @@ class CallerHandlingConfig(StrictModel):
     no_words: LocalizedPhrases
 
 
+class NoiseHandlingConfig(StrictModel):
+    """Noise filtering on the caller's audio and the transcriber's speech-start settings."""
+
+    noise_filter: bool
+    noise_suppression_level: int = Field(ge=0, le=100)
+    vad_sot_threshold: float | None = Field(default=None, ge=0, le=1)
+    vad_min_speech_ms: int | None = Field(default=None, ge=0)
+
+
 class ScenarioLimits(StrictModel):
     """Runtime bounds for an individual scenario."""
 
@@ -281,6 +290,7 @@ class ScenarioConfig(StrictModel):
     language_detection: LanguageDetectionConfig
     escalation: EscalationConfig
     caller_handling: CallerHandlingConfig
+    noise_handling: NoiseHandlingConfig
 
     @field_validator("scenario")
     @classmethod

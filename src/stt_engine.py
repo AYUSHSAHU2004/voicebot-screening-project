@@ -4,6 +4,7 @@ import logging
 import re
 import unicodedata
 
+from livekit import rtc
 from livekit.agents import stt
 from livekit.plugins import sarvam
 
@@ -56,7 +57,35 @@ def build_stt(scenario: ScenarioConfig | None = None) -> sarvam.STTRealtime:
         mode="transcribe",
         language="auto",
         keyterms=[selected.product],
+        vad_sot_threshold=selected.noise_handling.vad_sot_threshold,
+        vad_min_speech_ms=selected.noise_handling.vad_min_speech_ms,
     )
+
+
+def build_noise_filter(
+    scenario: ScenarioConfig, logger: logging.Logger | None = None
+) -> rtc.FrameProcessor[rtc.AudioFrame] | None:
+    """Return Krisp voice isolation for the caller's audio, or None to run without it.
+
+    None when noise_handling.noise_filter is false, or when Krisp cannot load: that is logged
+    as a warning and the call goes on unfiltered. Krisp is imported here, not at module load,
+    so a broken install cannot stop the agent from starting.
+    """
+    log = logger or logging.getLogger("callsathi.noise")
+    settings = scenario.noise_handling
+    if not settings.noise_filter:
+        log.info("noise_filter disabled in the scenario config")
+        return None
+    try:
+        from livekit.plugins import krisp
+
+        return krisp.voice_isolation(noise_suppression_level=settings.noise_suppression_level)
+    except Exception as exc:
+        log.warning(
+            "noise_filter_unavailable error=%s; continuing without noise filtering",
+            type(exc).__name__,
+        )
+        return None
 
 
 def transcript_language(detected_language: str | None, current_language: str) -> str:

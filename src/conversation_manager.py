@@ -55,6 +55,7 @@ class _ConversationRuntime:
     silence_task: asyncio.Task[Any] | None = None
     unclear_turn_streak: int = 0
     offered_language: str | None = None
+    false_interruption_count: int = 0
 
 
 @dataclass

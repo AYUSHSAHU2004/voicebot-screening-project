@@ -675,6 +675,75 @@ every scenario, and docs/ERRORS.md matching the YAML.
 Verified: Ruff check and format clean; pytest 305 passed, 3 live skipped.
 Not verified: by voice (the phase's Done when).
 
+## Phase 26: background noise (2026-12-18)
+
+Found in the installed source first:
+- `livekit-plugins-krisp` 0.5.4 and 0.5.5 need livekit-agents 1.9.4 or later, so pip would have
+  upgraded LiveKit. Installed and pinned 0.5.3, which accepts 1.9.3; `pip check` is clean and
+  livekit-agents is still 1.9.3.
+- `krisp.voice_isolation()` returns a `rtc.FrameProcessor`. Its docstring says to pass it as
+  `noise_cancellation` in `room_io.AudioInputOptions`; in 1.9.3 that goes to
+  `session.start(room_options=room_io.RoomOptions(audio_input=AudioInputOptions(...)))`. Before
+  this phase `room_options` was not given, which LiveKit fills with a default `AudioInputOptions()`,
+  so the only change is the filter.
+- It needs LiveKit Cloud by default: it authenticates with the room's token and URL, which LiveKit
+  hands to the processor. The other option is a Krisp licence key plus a `.kef` model file, which we
+  do not have. Without valid credentials, or if Krisp fails to start, the backend passes audio
+  through unfiltered (it never blocks the caller). It retries on every frame and logs an error each
+  time, so a non-Cloud server would get a lot of Krisp error lines.
+- In `console` mode the console owns the audio and LiveKit skips the room audio input, so Krisp
+  does not run there. Noise tests must use `dev` mode in a Cloud room.
+- `sarvam.STTRealtime` takes `vad_sot_threshold` (0 to 1) and `vad_min_speech_ms` (0 or more),
+  sent as `threshold` and `min_speech_duration_ms` on the connection URL, and only with
+  `endpointing="vad"`, which is the default we use.
+- `agent_false_interruption` gives `AgentFalseInterruptionEvent(resumed: bool)`.
+
+Built:
+- `requirements.txt`: `livekit-plugins-krisp==0.5.3`.
+- `config/scenario.py` and all three YAML files: a `noise_handling` block with `noise_filter`
+  (the on/off setting, true), `noise_suppression_level` (75, Krisp's default),
+  `vad_sot_threshold` (0.5) and `vad_min_speech_ms` (250). The ranges are checked when the
+  config loads. The two speech values are starting points until the tuning runs are done.
+- `src/stt_engine.py`: `build_stt` passes the two values to `STTRealtime`. A new
+  `build_noise_filter(scenario, logger)` returns `krisp.voice_isolation(...)`, or None when the
+  setting is off. If Krisp cannot be imported or built, it logs a `noise_filter_unavailable`
+  warning and returns None. Krisp is imported inside the function, so a broken install cannot
+  stop the agent from starting.
+- `src/livekit_manager.py`: `run_call` takes a `noise_filter_factory` (default
+  `build_noise_filter`) and passes the result as the room's audio-input `noise_cancellation`. It
+  also subscribes to `agent_false_interruption` and adds one to the call's
+  `false_interruption_count` per event, logging whether the bot resumed.
+- `src/call_records.py`: the count goes into each turn line's state and the hang-up snapshot,
+  and is saved as `false_interruptions` in the final record. A call rebuilt after a crash keeps it.
+- `docs/NOISE_TUNING.md`: the procedure for three thresholds (0.5, 0.65, 0.8) with music and
+  traffic, plus filter-off baselines, and a results table to fill in.
+- `docs/ERRORS.md`: rows for background noise and for a noise filter that cannot load.
+
+Decisions:
+- The count lives in runtime state, the same way as scope violations, not as a new
+  `ConversationContext` field. That keeps the Phase 2 exported field list unchanged.
+- The phase's third step (the bot resumes its sentence after a false interruption) needed no
+  code: it is LiveKit's own `resume_false_interruption: true`, already in the YAML since Phase 4.
+  It is checked by ear in the tuning runs.
+
+Tests: `tests/test_noise_handling.py` (19):
+- **Filter:** it reaches session.start as the room's noise_cancellation; the real filter is Krisp
+  at the YAML level; the setting turns it off without touching Krisp.
+- **Filter that cannot load:** a missing package and a broken backend each log one warning and
+  give no filter, and a whole offline call still greets and saves.
+- **Speech settings:** the YAML values reach the Sarvam URL for all three scenarios, changed
+  values change the URL, null sends nothing, and out-of-range values are refused.
+- **False interruptions:** two events are counted and saved, a clean call saves 0, and the count
+  survives crash recovery.
+
+Updated two earlier tests to the new contract: the exact `STTRealtime` arguments in
+`tests/test_stt.py` now include the two values, and the fake `start()` in `tests/test_audit.py`
+accepts `room_options`.
+
+Verified: Ruff check and format clean; pytest 324 passed, 3 live skipped.
+Not verified: Krisp in a real LiveKit Cloud room, the threshold runs, and the phase's Done when
+(a 10-turn call with loud music where the bot finishes its sentences).
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -708,5 +777,8 @@ Not verified: by voice (the phase's Done when).
 - [ ] Phase 25: By voice in English and Hindi, stay silent through two prompts and the goodbye
   (confirm the call ends and is saved as `silence`), answer after the first prompt, and mumble once
   and twice (say yes to the language offer). Listen that no prompt cuts into the bot or the caller.
+- [ ] Phase 26: Fill in the table in docs/NOISE_TUNING.md (dev mode, LiveKit Cloud room), set the
+  chosen `vad_sot_threshold` in all three scenario files, then do a 10-turn call with loud music
+  and check that the bot finishes its sentences. Check the log has no Krisp errors.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

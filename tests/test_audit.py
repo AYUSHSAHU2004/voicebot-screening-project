@@ -317,8 +317,9 @@ def test_run_call_reply_starts_before_background_audit(tmp_path: Path) -> None:
             self.agent: object | None = None
             self.room: FakeRoom | None = None
 
-        async def start(self, *, agent: object, room: FakeRoom) -> None:
-            """Retain the agent and room passed by run_call."""
+        async def start(self, *, agent: object, room: FakeRoom, room_options: object) -> None:
+            """Retain the agent and room passed by run_call; room options are not used here."""
+            del room_options
             self.agent = agent
             self.room = room
 

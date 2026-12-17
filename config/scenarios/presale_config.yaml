@@ -840,3 +840,13 @@ caller_handling:
     en: ["no", "nope", "no thanks", "not really"]
     hi: [नहीं, नही, जी नहीं, नहीं जी]
     roman_hi: [nahi, nahin, nai, na, ji nahi]
+noise_handling:
+  # Krisp voice isolation on the caller's audio. It authenticates with the LiveKit Cloud room
+  # token, so it only works in a LiveKit Cloud room. Set to false to turn it off. If it cannot
+  # load, the call goes on without it and a warning is logged.
+  noise_filter: true
+  noise_suppression_level: 75  # 0 to 100, Krisp's default
+  # Sent to Sarvam's server-side speech detection (endpointing "vad"). Starting values to tune
+  # with docs/NOISE_TUNING.md; null sends nothing, so Sarvam uses its own default.
+  vad_sot_threshold: 0.5       # 0 to 1; higher needs louder, clearer speech to start a turn
+  vad_min_speech_ms: 250       # speech shorter than this does not start a turn

@@ -8,7 +8,7 @@ from contextvars import Token
 from datetime import UTC, datetime
 from pathlib import Path
 
-from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm
+from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm, room_io
 
 from config.scenario import ScenarioConfig, load_scenario
 from src.audit import schedule_exchange_audit, wait_for_pending_audits
@@ -17,7 +17,7 @@ from src.conversation_manager import ConversationContext
 from src.llm_processor import PresaleAgent, build_llm
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
 from src.silence_handler import SilenceHandler
-from src.stt_engine import build_stt
+from src.stt_engine import build_noise_filter, build_stt
 from src.tts_engine import build_tts
 
 
@@ -35,6 +35,19 @@ def record_spoken_assistant(
     seen_item_ids.add(item.id)
     context.add_assistant_turn(spoken_text, context.current_language)
     return True
+
+
+def count_false_interruption(
+    context: ConversationContext, event: object, logger: logging.Logger
+) -> None:
+    """Count one agent_false_interruption for this call and log whether the bot resumed."""
+    runtime = context.runtime_state()
+    runtime.false_interruption_count += 1
+    logger.info(
+        "false_interruption count=%d resumed=%s",
+        runtime.false_interruption_count,
+        getattr(event, "resumed", None),
+    )
 
 
 def record_conversation_item(
@@ -89,6 +102,7 @@ async def run_call(
     tts_factory: Callable[..., object] = build_tts,
     stt_factory: Callable[..., object] = build_stt,
     llm_factory: Callable[..., object] = build_llm,
+    noise_filter_factory: Callable[..., object] = build_noise_filter,
     session_factory: Callable[..., AgentSession] = AgentSession,
     record_dir: Path | str | None = None,
 ) -> ConversationContext:
@@ -187,6 +201,12 @@ async def run_call(
             user_away_timeout=selected.limits.silence_timeout_seconds,
         )
         session.on("conversation_item_added", on_conversation_item_added)
+
+        def on_false_interruption(event: object) -> None:
+            """Count a noise or brief sound that stopped the bot without a real caller turn."""
+            count_false_interruption(context, event, logger)
+
+        session.on("agent_false_interruption", on_false_interruption)
         silence = SilenceHandler(context, selected, session, end_call, logger)
         session.on("user_state_changed", silence.on_user_state_changed)
         session.on("user_input_transcribed", silence.on_user_input_transcribed)
@@ -197,9 +217,13 @@ async def run_call(
             transcript_logger=logger,
             call_record_writer=record_writer,
         )
+        noise_filter = noise_filter_factory(selected, logger)
         await session.start(
             agent=agent,
             room=job_ctx.room,
+            room_options=room_io.RoomOptions(
+                audio_input=room_io.AudioInputOptions(noise_cancellation=noise_filter)
+            ),
         )
         greeting = selected.languages[initial_language].greeting
         speech = session.say(greeting)
@@ -209,6 +233,7 @@ async def run_call(
     finally:
         if session is not None:
             session.off("conversation_item_added", on_conversation_item_added)
+            session.off("agent_false_interruption", on_false_interruption)
             if silence is not None:
                 session.off("user_state_changed", silence.on_user_state_changed)
                 session.off("user_input_transcribed", silence.on_user_input_transcribed)

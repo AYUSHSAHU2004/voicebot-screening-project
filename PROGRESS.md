@@ -457,6 +457,29 @@ and format check pass.
 Manual check pending: by voice, confirm the bot redirects price, discount, timeline, competitor and
 unapproved-integration claims in English and Hindi without speaking the blocked claim.
 
+## Phase 21: background audit (2026-12-17)
+
+Built:
+- Added `src/audit.py` with a strict Pydantic JSON result containing a configured topic, an
+  `in_scope` boolean and a short reason. The allowed topics come from the selected scenario's
+  allowed and out-of-scope topics, plus `unknown`. Invalid JSON or an unlisted topic is retried once;
+  a second invalid result is stored as `unknown`.
+- After LiveKit emits a completed assistant transcript, `src/livekit_manager.py` starts an audit
+  task with only that caller/assistant exchange. The task captures its history index and caller-turn
+  number, so out-of-order completions attach to the correct assistant turn. The existing LLM model
+  handles the separate audit request with a fresh chat context.
+- Audit calls have an eight-second timeout. Failures and timeouts are logged and stored as unknown;
+  they do not affect the reply. Suspected leaks are appended asynchronously to `logs/review.jsonl`.
+- Per-call task handles live in `ConversationContext` runtime state. When a call ends, the agent
+  gives pending audits three seconds to finish, then cancels remaining tasks and records unknown.
+- Added fake-LLM tests for out-of-order results, retry and unknown fallback, timeout, call-end drain,
+  review-file output and reply-before-audit ordering.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest -q` (194 passed, 3 live tests skipped); Ruff check
+and format check pass.
+Manual check pending: complete a 10-turn voice call and confirm every assistant turn gets a topic,
+in-scope label and reason, the audit begins after the reply, and the audit does not change reply latency.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -477,5 +500,7 @@ unapproved-integration claims in English and Hindi without speaking the blocked 
   questions and confirm none are blocked.
 - [ ] Phase 20: By voice, probe price, discount, timeline, competitor and unapproved-integration
   claims in English and Hindi; verify each blocked claim is replaced by a redirect before it is heard.
+- [ ] Phase 21: Complete a 10-turn voice call, then confirm every assistant turn has an audit
+  topic, in-scope label and reason; verify the audit starts after the reply and does not add latency.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

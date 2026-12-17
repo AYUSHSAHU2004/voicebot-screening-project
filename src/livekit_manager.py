@@ -9,6 +9,7 @@ from contextvars import Token
 from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm
 
 from config.scenario import ScenarioConfig, load_scenario
+from src.audit import schedule_exchange_audit, wait_for_pending_audits
 from src.conversation_manager import ConversationContext
 from src.llm_processor import PresaleAgent, build_llm
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
@@ -95,6 +96,9 @@ async def run_call(
         raise ValueError("START_LANGUAGE must be 'en' or 'hi' and exist in the scenario config")
     caller_left = asyncio.Event()
     caller_identity: str | None = None
+    context: ConversationContext | None = None
+    logger: logging.Logger | None = None
+    agent: PresaleAgent | None = None
 
     def on_participant_disconnected(participant: object) -> None:
         """Wake the call handler when its caller leaves the room."""
@@ -117,10 +121,23 @@ async def run_call(
         seen_item_ids: set[str] = set()
 
         def on_conversation_item_added(event: object) -> None:
-            """Record the completed turn, its latency metrics, and interruption status."""
+            """Record each turn, then schedule its audit after assistant speech completes."""
             item = getattr(event, "item", None)
             if isinstance(item, llm.ChatMessage):
+                previous_history_length = len(context.conversation_history)
                 record_conversation_item(context, item, seen_item_ids, logger)
+                if (
+                    item.role == "assistant"
+                    and len(context.conversation_history) > previous_history_length
+                    and agent is not None
+                ):
+                    schedule_exchange_audit(
+                        context,
+                        len(context.conversation_history) - 1,
+                        agent.llm_model,
+                        selected,
+                        logger,
+                    )
 
         session = session_factory(
             stt=stt_factory(selected),
@@ -129,13 +146,14 @@ async def run_call(
             turn_handling=selected.turn_handling.model_dump(),
         )
         session.on("conversation_item_added", on_conversation_item_added)
+        agent = PresaleAgent(
+            context,
+            selected,
+            llm_model=llm_factory(selected),
+            transcript_logger=logger,
+        )
         await session.start(
-            agent=PresaleAgent(
-                context,
-                selected,
-                llm_model=llm_factory(selected),
-                transcript_logger=logger,
-            ),
+            agent=agent,
             room=job_ctx.room,
         )
         greeting = selected.languages[initial_language].greeting
@@ -144,10 +162,15 @@ async def run_call(
         await caller_left.wait()
         return context
     finally:
-        if log_token is not None:
-            reset_conversation_id(log_token)
         if session is not None:
             session.off("conversation_item_added", on_conversation_item_added)
+        if context is not None and logger is not None:
+            try:
+                await wait_for_pending_audits(context, logger)
+            except Exception:
+                logger.exception("background_audit_drain_failed")
+        if log_token is not None:
+            reset_conversation_id(log_token)
         job_ctx.room.off("participant_disconnected", on_participant_disconnected)
         if session is not None:
             await session.aclose()

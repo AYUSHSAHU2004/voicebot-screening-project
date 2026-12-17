@@ -1,8 +1,10 @@
 """Per-call conversation state and JSON export."""
 
+import asyncio
 import json
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 
 def _now() -> datetime:
@@ -37,6 +39,7 @@ class _ConversationRuntime:
     pending_booking_slot_id: int | None = None
     confirmed_booking_slot_id: int | None = None
     booking_references: set[str] = field(default_factory=set)
+    audit_tasks: set[asyncio.Task[Any]] = field(default_factory=set)
 
 
 @dataclass

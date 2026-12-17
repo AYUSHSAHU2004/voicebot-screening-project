@@ -364,6 +364,54 @@ format check pass. Live service and voice checks were not run.
 Manual check deferred: try a voice call with multiple details in one turn, correct one value, refuse a
 detail, and confirm name and phone readbacks only save after an explicit yes.
 
+## Phase 16: meeting booking (2026-12-17)
+
+Built:
+- Added a strict booking config schema and bilingual prompts to the presale YAML. The configured
+  sales contact is `CallSathi Sales Team`; no phone number was present in the project, so none was
+  invented.
+- Added `src/booking.py` and `scripts/seed_booking_slots.py`. The script seeds the next 14 IST
+  calendar days with future weekday slots from 10:00 to 18:00 IST in 30-minute increments. SQLite
+  stores timestamps in UTC, and a unique constraint on `bookings.slot_id` prevents double booking
+  even when callers race for the same slot.
+- Registered `check_slots`, `book_meeting` and `get_sales_contact` tools. The caller must confirm a
+  full date when saying ambiguous Roman Hindi or Devanagari `kal`/`parso`, and then confirm the exact
+  offered slot before booking. The LLM receives the current IST weekday and date on every generated
+  reply. Booking references use the configured line and repeat the reference once; the agent is
+  instructed never to offer email or text messages.
+- Database failures return the YAML apology and configured sales team contact. Add a real sales phone
+  number to `sales_contact.phone` when one is available.
+- Added offline tests for English and Hindi bookings, ambiguous dates, past dates, weekends, full
+  days, repeated seeding, concurrent double booking, reference readback, and database read/write
+  failures.
+
+Verified: `.venv\Scripts\python.exe -m pytest -q` (135 passed, 3 live tests skipped); Ruff check and
+format check pass.
+Manual check deferred: seed the database, book a meeting once in English and once in Hindi, and
+confirm both saved UTC bookings display the intended IST weekday, date and time.
+
+## Phase 18: banned-topic content (2026-12-17)
+
+Built:
+- Added all eight Phase 18 topics to the presale YAML: pricing, discounts, orders and contracts,
+  timelines, competitors, legal and compliance, unrelated requests, and manipulation.
+- Added ten trigger phrases per topic in English, Devanagari and Roman Hindi, plus allowed lookalike
+  business statements in all three forms. The examples include the requested pricing-call and
+  discount-question statements.
+- Added two full redirect variants per topic in English and Hindi. The Hindi lines use `aap` and
+  feminine first-person forms where the bot refers to itself. Manipulation redirects stay on CallSathi
+  and business call handling without discussing meta topics.
+- Extended the configuration model to carry language-grouped phrases, allowed examples and redirect
+  options. Existing scenario readers retain their current list and redirect fields; no scope gate or
+  response logic was added in this content phase.
+- Kept the compact legacy redirect cues short because Phase 14 inserts them into the system prompt;
+  the full reviewable redirect text is in `redirect_options`.
+
+Verified: `.venv\Scripts\python.exe -m pytest -q` (139 passed, 3 live tests skipped); Ruff check and
+format check pass.
+Manual check pending: review the redirect table in chat and have a fluent Hindi speaker read the
+Hindi variants aloud before marking Phase 18 complete.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -377,5 +425,8 @@ detail, and confirm name and phone readbacks only save after an explicit yes.
   unlisted-feature live judge checks.
 - [ ] Phase 15: By voice, give multiple details together, correct a value, decline a detail, and confirm
   name/phone readbacks only save after caller confirmation.
-- Later phases: add each phase's manual check here when its implementation is completed; do these
-  checks after finishing the implementation work.
+- [ ] Phase 16: Seed slots, book once in English and once in Hindi, and verify the saved UTC records
+  correspond to the spoken IST dates and times.
+- [ ] Phase 18: Review the redirects and have a fluent Hindi speaker read them aloud.
+- Later implementation phases: add their manual checks here, then complete the manual checks after
+  finishing the implementation work.

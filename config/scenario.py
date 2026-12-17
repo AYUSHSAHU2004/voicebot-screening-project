@@ -23,11 +23,29 @@ class StrictModel(BaseModel):
 
 
 class OutOfScopeTopic(StrictModel):
-    """A banned topic, its matching phrases, and localized redirect lines."""
+    """A restricted topic with language-specific triggers and redirect choices."""
 
     topic: str = Field(min_length=1)
-    trigger_phrases: list[str] = Field(min_length=1)
+    trigger_phrases_by_language: dict[str, list[str]] | list[str] = Field(
+        alias="trigger_phrases", min_length=1
+    )
+    legacy_trigger_phrases: list[str] = Field(default_factory=list)
+    allowed_phrases: dict[str, list[str]] = Field(default_factory=dict)
     redirects: dict[str, str]
+    redirect_options: dict[str, list[str]] = Field(default_factory=dict)
+
+    @property
+    def trigger_phrases(self) -> list[str]:
+        """Expose all language variants as a flat list for existing topic readers."""
+        if self.legacy_trigger_phrases:
+            return self.legacy_trigger_phrases
+        if isinstance(self.trigger_phrases_by_language, list):
+            return self.trigger_phrases_by_language
+        return [
+            phrase
+            for language_phrases in self.trigger_phrases_by_language.values()
+            for phrase in language_phrases
+        ]
 
 
 class QualificationField(StrictModel):
@@ -52,6 +70,41 @@ class LeadCapturePrompts(StrictModel):
     contact_phone_confirmation: LocalizedLine
     contact_details_confirmation: LocalizedLine
     declined_detail: LocalizedLine
+
+
+class SalesContactConfig(StrictModel):
+    """Configured CallSathi sales contact details; a phone is optional until supplied."""
+
+    name: str = Field(min_length=1)
+    phone: str | None = None
+
+
+class BookingPrompts(StrictModel):
+    """Localized lines for booking confirmation, recovery and reference readback."""
+
+    ambiguous_kal: LocalizedLine
+    ambiguous_parso: LocalizedLine
+    confirm_date: LocalizedLine
+    clarify_full_date: LocalizedLine
+    confirm_slot: LocalizedLine
+    date_confirmation_required: LocalizedLine
+    booking_confirmation_required: LocalizedLine
+    slot_not_offered: LocalizedLine
+    sales_contact_details: LocalizedLine
+    sales_contact_no_phone: LocalizedLine
+    no_slots: LocalizedLine
+    database_error: LocalizedLine
+    booking_reference: LocalizedLine
+
+
+class BookingConfig(StrictModel):
+    """Booking defaults and contact text for a scenario that supports meetings."""
+
+    database_path: str = Field(min_length=1)
+    horizon_days: int = Field(default=14, ge=1)
+    slot_duration_minutes: int = Field(default=30, gt=0)
+    sales_contact: SalesContactConfig
+    prompts: BookingPrompts
 
 
 class ApprovedFact(StrictModel):
@@ -164,6 +217,7 @@ class ScenarioConfig(StrictModel):
     allowed_topics: list[str] = Field(min_length=1)
     approved_facts: list[ApprovedFact] = Field(default_factory=list)
     lead_capture: LeadCapturePrompts | None = None
+    booking: BookingConfig | None = None
     out_of_scope: list[OutOfScopeTopic]
     qualification_fields: list[QualificationField]
     languages: dict[str, LanguageConfig] = Field(min_length=1)

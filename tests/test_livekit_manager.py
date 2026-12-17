@@ -169,8 +169,7 @@ def test_session_uses_start_language_for_the_whole_call(
     assert context.conversation_history[0]["role"] == "assistant"
     assert context.conversation_history[0]["content"] == scenario.languages[start_language].greeting
     assert sessions[0].agent is not None
-    expected_reply_language = "Hindi" if start_language == "hi" else "English"
-    assert f"Reply only in {expected_reply_language}" in sessions[0].agent.instructions
+    assert "Reply only in " not in str(sessions[0].agent.instructions)
 
 
 def test_transcript_events_save_only_unique_nonempty_finals_in_order(

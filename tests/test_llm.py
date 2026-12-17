@@ -1,6 +1,7 @@
 """Tests for the LLM processor (src/llm_processor.py)."""
 
 import asyncio
+from types import SimpleNamespace
 
 from livekit.agents import APIConnectOptions, ModelSettings
 from livekit.agents.llm.chat_context import ChatMessage
@@ -123,11 +124,96 @@ def test_hindi_prompt_pins_reply_to_devanagari_and_polite_register() -> None:
         context,
         load_scenario("presale"),
         FakeLLM("नमस्ते।"),
-        reply_language="hi",
     )
 
-    instructions = str(agent.instructions)
+    instructions = agent._language_instruction(context.current_language)
     assert "Reply only in Hindi written in Devanagari" in instructions
     assert "calendar, demo, and team in English" in instructions
-    assert "aap (आप)" in instructions
+    assert "aap" in instructions
     assert "feminine verbs" in instructions
+
+
+def test_language_cycle_updates_tts_prompt_and_keeps_previous_turns(monkeypatch) -> None:
+    """English-Hindi alternation changes each reply voice and preserves prior LLM history."""
+    context = ConversationContext(conversation_id="language-cycle", current_language="en")
+    context.add_user_turn("Our project is Blue Lotus.", "en")
+    context.add_assistant_turn("I will remember Blue Lotus.", "en")
+    fake_llm = FakeLLM("I can help with that.")
+    scenario = load_scenario("presale")
+    agent = llm_processor.PresaleAgent(context, scenario, fake_llm)
+
+    class FakeTTS:
+        """Track the active language and speaker as options change."""
+
+        def __init__(self) -> None:
+            """Start with the configured English voice."""
+            self.target_language_code = "en-IN"
+            self.speaker = "simran_en_customer"
+            self.updates: list[tuple[str, str]] = []
+
+        def update_options(self, *, target_language_code: str, speaker: str) -> None:
+            """Atomically record the new language code and paired voice."""
+            self.target_language_code = target_language_code
+            self.speaker = speaker
+            self.updates.append((target_language_code, speaker))
+
+    tts = FakeTTS()
+    activity = SimpleNamespace(
+        session=SimpleNamespace(
+            tts=tts,
+            conn_options=SimpleNamespace(llm_conn_options=APIConnectOptions()),
+        )
+    )
+    monkeypatch.setattr(agent, "_get_activity_or_raise", lambda: activity)
+    agent.apply_language("en")
+    assert context.language_history == []
+    assert tts.updates == []
+
+    reply_languages: list[str] = []
+    utterances = (
+        ("en", "English please", "en-IN", 0.95),
+        ("hi", "Hindi please", "en-IN", 0.1),
+        ("en", "English please", "hi-IN", 0.1),
+        ("hi", "Hindi please", "en-IN", 0.1),
+    )
+    for language, text, detected_language, confidence in utterances:
+        decision = agent.evaluate_language(text, detected_language, confidence)
+        if decision.action == "switch" and decision.target_language is not None:
+            agent.apply_language(decision.target_language)
+        assert context.current_language == language
+        language_config = scenario.languages[language]
+        assert (tts.target_language_code, tts.speaker) == (
+            language_config.code,
+            language_config.voice,
+        )
+        reply_languages.append(language)
+
+        async def collect_reply() -> list[str]:
+            """Run one fake request through the agent's language-aware LLM node."""
+            return [chunk async for chunk in agent.llm_node(agent.chat_ctx, [], ModelSettings())]
+
+        assert asyncio.run(collect_reply()) == ["I can help with that."]
+
+    instructions_by_reply = [
+        [content for role, content in request if role == "system"]
+        for request in fake_llm.received_contexts
+    ]
+    for language, system_messages in zip(reply_languages, instructions_by_reply, strict=True):
+        assert len(system_messages) == 1
+        if language == "hi":
+            assert "Reply only in Hindi written in Devanagari" in system_messages[0]
+        else:
+            assert "Reply only in English" in system_messages[0]
+    for request in fake_llm.received_contexts:
+        assert ("user", "Our project is Blue Lotus.") in request
+        assert ("assistant", "I will remember Blue Lotus.") in request
+    assert tts.updates == [
+        ("hi-IN", "simran_hi_conversation"),
+        ("en-IN", "simran_en_customer"),
+        ("hi-IN", "simran_hi_conversation"),
+    ]
+    assert [(item["from"], item["to"]) for item in context.language_history] == [
+        ("en", "hi"),
+        ("hi", "en"),
+        ("en", "hi"),
+    ]

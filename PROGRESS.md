@@ -272,5 +272,32 @@ Built:
   `session.run()`. Added over 30 decision cases and coverage of the STT metadata hook.
 
 Verified: `.venv\\Scripts\\python.exe -m pytest` (86 passed); Ruff check and format check pass.
-Not yet verified live: make a mixed English/Hindi call and review the logged decisions. Phase 11
-remains open until that manual review confirms the decisions look right.
+Manual check deferred: make a mixed English/Hindi call and review the logged decisions. The user
+will complete manual checks after finishing the implementation phases.
+
+## Phase 12: switch the reply language (2026-12-17)
+
+Built:
+- `PresaleAgent.apply_language()` validates the target, updates the active Sarvam TTS language code
+  and speaker together, then records the switch in `ConversationContext.language_history`. A request
+  to stay in the current language makes no TTS call and adds no history entry.
+- `stt_node` applies a switch decision before forwarding its final transcript, so the next LLM reply
+  uses the updated voice.
+- `llm_node` copies each request's chat context and prepends a language instruction based on
+  `current_language` at request time. Hindi instructions retain Devanagari, aap and feminine verbs.
+- Tests cover the TTS code/voice pair, an English-Hindi-English-Hindi reply sequence, same-language
+  no-op behavior, and prior conversation turns reaching the LLM after switches.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (87 passed); Ruff check and format check pass.
+Manual check deferred: complete a 12-turn English-Hindi-English-Hindi call and confirm each reply
+uses the matching language and voice.
+
+## Deferred manual checks
+
+- [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
+  `language_decision` logs. Confirm the decision looks right and the active reply language stays
+  English in this phase.
+- [ ] Phase 12: Complete a 12-turn English-Hindi-English-Hindi call and confirm each reply uses
+  the matching language and voice.
+- Later phases: add each phase's manual check here when its implementation is completed; do these
+  checks after finishing the implementation work.

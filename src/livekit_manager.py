@@ -135,7 +135,6 @@ async def run_call(
                 selected,
                 llm_model=llm_factory(selected),
                 transcript_logger=logger,
-                reply_language=initial_language,
             ),
             room=job_ctx.room,
         )

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from types import SimpleNamespace
 
 import pytest
 from livekit.agents import ModelSettings, stt
@@ -154,7 +155,6 @@ def test_agent_logs_decision_and_does_not_apply_it(caplog: pytest.LogCaptureFixt
         load_scenario("presale"),
         llm_model=object(),
         transcript_logger=logger,
-        reply_language="en",
     )
     with caplog.at_level(logging.INFO, logger=logger.name):
         decision = agent.evaluate_language("हिंदी में बात कीजिए", "en-IN", 0.1)
@@ -187,16 +187,33 @@ def test_stt_node_reads_language_confidence_from_final_metadata(
     monkeypatch.setattr(llm_processor.Agent.default, "stt_node", staticmethod(fake_stt_node))
     context = ConversationContext(conversation_id="metadata-call", current_language="en")
     logger = logging.getLogger("test.stt_metadata")
+    tts_updates: list[dict[str, str]] = []
+
+    class FakeTTS:
+        """Capture both TTS settings from an atomic language update."""
+
+        def update_options(self, *, target_language_code: str, speaker: str) -> None:
+            """Record the language code and its matching voice."""
+            tts_updates.append({"target_language_code": target_language_code, "speaker": speaker})
+
     agent = PresaleAgent(
         context,
         load_scenario("presale"),
         llm_model=object(),
         transcript_logger=logger,
     )
+    activity = SimpleNamespace(session=SimpleNamespace(tts=FakeTTS()))
+    monkeypatch.setattr(agent, "_get_activity_or_raise", lambda: activity)
 
     async def collect_events() -> list[stt.SpeechEvent]:
         """Consume the overridden STT hook and return its forwarded events."""
-        return [event async for event in agent.stt_node([], ModelSettings())]
+        forwarded: list[stt.SpeechEvent] = []
+        languages_at_yield: list[str] = []
+        async for item in agent.stt_node([], ModelSettings()):
+            forwarded.append(item)
+            languages_at_yield.append(context.current_language)
+        assert languages_at_yield == ["hi"]
+        return forwarded
 
     with caplog.at_level(logging.INFO, logger=logger.name):
         forwarded = asyncio.run(collect_events())
@@ -204,7 +221,10 @@ def test_stt_node_reads_language_confidence_from_final_metadata(
     assert context.turn_count == 1
     assert "confidence=0.93" in caplog.text
     assert "action=switch target=hi" in caplog.text
-    assert context.current_language == "en"
+    assert context.current_language == "hi"
+    assert context.language_history[0]["from"] == "en"
+    assert context.language_history[0]["to"] == "hi"
+    assert tts_updates == [{"target_language_code": "hi-IN", "speaker": "simran_hi_conversation"}]
 
 
 def test_agent_resets_unsupported_streak_after_a_supported_turn() -> None:

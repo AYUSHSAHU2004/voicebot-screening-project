@@ -123,7 +123,7 @@ async def run_call(
                 record_conversation_item(context, item, seen_item_ids, logger)
 
         session = session_factory(
-            stt=stt_factory(selected, initial_language),
+            stt=stt_factory(selected),
             tts=tts_factory(initial_language, selected),
             vad=None,
             turn_handling=selected.turn_handling.model_dump(),

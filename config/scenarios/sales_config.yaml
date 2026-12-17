@@ -45,3 +45,6 @@ turn_handling:
     resume_false_interruption: true
   preemptive_generation:
     enabled: false
+language_detection:
+  confidence_threshold: 0.8
+  minimum_word_count: 3

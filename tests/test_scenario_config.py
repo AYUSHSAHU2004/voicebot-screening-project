@@ -38,6 +38,8 @@ def test_all_scenario_files_load(scenario: str) -> None:
     assert config.turn_handling.interruption.false_interruption_timeout == 1.5
     assert config.turn_handling.interruption.resume_false_interruption is True
     assert config.turn_handling.preemptive_generation.enabled is False
+    assert config.language_detection.confidence_threshold == 0.8
+    assert config.language_detection.minimum_word_count == 3
 
 
 @pytest.mark.parametrize("scenario", ["presale", "sales", "marketing"])

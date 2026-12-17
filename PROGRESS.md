@@ -253,3 +253,24 @@ Built:
 Verified: `.venv\\Scripts\\python.exe -m pytest` (48 passed); Ruff check and format check pass.
 Not yet verified live: complete a 10-turn Hindi call and have a fluent Hindi speaker review the
 greeting, replies and pronunciation.
+
+## Phase 11: language detection (2026-12-17)
+
+Built:
+- Added validated `language_detection` settings to all scenario YAML files: confidence threshold
+  0.8 and minimum sentence length of three words.
+- `src/stt_engine.py` now configures Sarvam `STTRealtime` with `language="auto"`. Installed
+  Sarvam 1.9.3 source confirms that `language_confidence` is copied into `SpeechData.metadata`.
+- `src/language_detector.py` is a pure decision function for explicit English/Hindi requests,
+  confident sentence changes, shared short phrases, Hindi-English mixed sentences, low confidence,
+  Urdu-as-Hindi, and repeated unsupported-language detections. Roman Hindi word cues are used only
+  when confidence is missing or to recognize mixed sentences.
+- `PresaleAgent.stt_node` reads confidence from final transcript metadata, stores each final once,
+  and logs its decision. Decisions are not applied in this phase. Unsupported-language streaks
+  are kept on the per-call context without changing its ten-field exported JSON shape.
+- `tests/helpers.py` adds `run_turn()` so tests invoke the same language decision method before
+  `session.run()`. Added over 30 decision cases and coverage of the STT metadata hook.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (86 passed); Ruff check and format check pass.
+Not yet verified live: make a mixed English/Hindi call and review the logged decisions. Phase 11
+remains open until that manual review confirms the decisions look right.

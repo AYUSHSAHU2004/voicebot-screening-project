@@ -78,6 +78,13 @@ class TurnHandlingConfig(StrictModel):
     preemptive_generation: PreemptiveGenerationConfig
 
 
+class LanguageDetectionConfig(StrictModel):
+    """Thresholds used to decide whether a transcript indicates a language change."""
+
+    confidence_threshold: float = Field(ge=0, le=1)
+    minimum_word_count: int = Field(ge=1)
+
+
 class LanguageConfig(StrictModel):
     """Speech settings and bot lines for one language."""
 
@@ -126,6 +133,7 @@ class ScenarioConfig(StrictModel):
     languages: dict[str, LanguageConfig] = Field(min_length=1)
     limits: ScenarioLimits
     turn_handling: TurnHandlingConfig
+    language_detection: LanguageDetectionConfig
 
     @field_validator("scenario")
     @classmethod

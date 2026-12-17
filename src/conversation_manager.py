@@ -72,6 +72,16 @@ class ConversationContext:
         )
         self.current_language = language
 
+    def unsupported_language_streak(self) -> int:
+        """Return this call's consecutive unsupported-language count without exporting it."""
+        return getattr(self, "_unsupported_language_streak", 0)
+
+    def set_unsupported_language_streak(self, count: int) -> None:
+        """Store this call's unsupported-language count outside the ten-field JSON shape."""
+        if count < 0:
+            raise ValueError("unsupported language streak cannot be negative")
+        self._unsupported_language_streak = count
+
     def export_json(self, indent: int | None = 2) -> str:
         """Serialize all ten context fields to JSON with ISO-8601 timestamps."""
         payload = asdict(self)

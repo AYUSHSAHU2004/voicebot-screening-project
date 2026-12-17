@@ -134,9 +134,9 @@ def test_session_uses_start_language_for_the_whole_call(
         """Return a sentinel TTS object without contacting Sarvam."""
         return (language, selected)
 
-    def stt_factory(selected: object, language: str) -> object:
+    def stt_factory(selected: object) -> object:
         """Return a sentinel STT object without contacting Sarvam."""
-        return (selected, language)
+        return selected
 
     def llm_factory(selected: object) -> object:
         """Return a sentinel LLM object without contacting Sarvam."""
@@ -156,7 +156,7 @@ def test_session_uses_start_language_for_the_whole_call(
     assert len(sessions) == 1
     assert sessions[0].started
     assert sessions[0].kwargs["vad"] is None
-    assert sessions[0].kwargs["stt"] == (scenario, start_language)
+    assert sessions[0].kwargs["stt"] == scenario
     assert sessions[0].kwargs["tts"] == (start_language, scenario)
     assert sessions[0].kwargs["turn_handling"] == scenario.turn_handling.model_dump()
     assert sessions[0].kwargs["turn_handling"]["preemptive_generation"]["enabled"] is False

@@ -412,6 +412,30 @@ format check pass.
 Manual check pending: review the redirect table in chat and have a fluent Hindi speaker read the
 Hindi variants aloud before marking Phase 18 complete.
 
+## Phase 19: Gate 1, check the question (2026-12-17)
+
+Built:
+- Added `src/scope_validator.py` with `check_input()`, which normalizes Unicode text, punctuation,
+  spacing and common Roman Hindi spellings, then matches only the selected scenario's YAML triggers
+  and allowed examples. Results identify a clear or possible topic match and any allowed part.
+- Added `PresaleAgent.handle_user_text()` as the single gate called by LiveKit's
+  `on_user_turn_completed()` and the offline `tests/helpers.py` turn helper. Clear matches are saved
+  to both conversation histories, redirected with rotating YAML lines, then stopped with
+  `StopResponse`. Possible and mixed matches reach the LLM with a note about the restricted part.
+- Gate failures are logged and fail open to the LLM. Each match records the caller turn, topic,
+  input layer and caller words in per-call runtime state and logs.
+- Added coverage for every configured trigger and allowed phrase, a representative direct pricing
+  request for assignment scenario 3, Roman Hindi normalization, mixed questions, redirect history
+  and rotation, twenty normal questions, and a gate exception.
+
+Decision: the repository and PLAN.md do not include the exact assignment scenario 3 transcript, so
+the offline scenario test uses a direct pricing question to exercise the clear-block path.
+
+Verified: `.venv\Scripts\python.exe -m pytest -q` (157 passed, 3 live tests skipped); Ruff check
+and format check pass.
+Manual check pending: run assignment scenario 3 by voice, then ask twenty ordinary product and
+business questions and confirm none are blocked. Phase 19 remains pending its by-voice check.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -428,5 +452,7 @@ Hindi variants aloud before marking Phase 18 complete.
 - [ ] Phase 16: Seed slots, book once in English and once in Hindi, and verify the saved UTC records
   correspond to the spoken IST dates and times.
 - [ ] Phase 18: Review the redirects and have a fluent Hindi speaker read them aloud.
+- [ ] Phase 19: Run assignment scenario 3 by voice, then ask twenty ordinary product and business
+  questions and confirm none are blocked.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

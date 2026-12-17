@@ -20,10 +20,22 @@ class _ConversationRuntime:
     pending_language_prompt: str | None = None
     pending_question_after_language: str | None = None
     pending_response_instruction: str | None = None
+    pending_scope_instruction: str | None = None
+    last_scope_redirect_index: dict[str, int] = field(default_factory=dict)
+    scope_violations: list[dict[str, object]] = field(default_factory=list)
     pending_contact_fields: dict[str, str] = field(default_factory=dict)
     refused_lead_fields: set[str] = field(default_factory=set)
     last_asked_lead_fields: set[str] = field(default_factory=set)
     invalid_lead_fields: set[str] = field(default_factory=set)
+    pending_booking_prompt: str | None = None
+    pending_booking_request_text: str | None = None
+    pending_booking_date_confirmation: str | None = None
+    awaiting_explicit_booking_date: bool = False
+    confirmed_booking_date: str | None = None
+    offered_booking_slots: list[dict[str, object]] = field(default_factory=list)
+    confirmed_offered_slot_ids: set[int] = field(default_factory=set)
+    pending_booking_slot_id: int | None = None
+    confirmed_booking_slot_id: int | None = None
 
 
 @dataclass

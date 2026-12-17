@@ -259,6 +259,11 @@ def test_run_turn_calls_the_language_hook_before_session_run() -> None:
             """Record the language decision request."""
             calls.append(("language", text, language, confidence))
 
+        async def handle_user_text(self, text: str, *, session: object | None = None) -> None:
+            """Record the scope gate before the text session handles the turn."""
+            del session
+            calls.append(("scope", text))
+
     class FakeSession:
         """Capture a submitted LiveKit session run."""
 
@@ -272,6 +277,7 @@ def test_run_turn_calls_the_language_hook_before_session_run() -> None:
     assert result == "completed"
     assert calls == [
         ("language", "hello there friend", "en", 0.9),
+        ("scope", "hello there friend"),
         ("run", "hello there friend"),
     ]
     assert fake_agent.conversation_context.turn_count == 1

@@ -2,7 +2,9 @@
 
 import logging
 import re
+import sqlite3
 from collections.abc import AsyncGenerator, AsyncIterable
+from pathlib import Path
 
 from livekit import rtc
 from livekit.agents import (
@@ -10,6 +12,7 @@ from livekit.agents import (
     APIConnectOptions,
     FlushSentinel,
     ModelSettings,
+    StopResponse,
     function_tool,
     llm,
     stt,
@@ -17,9 +20,18 @@ from livekit.agents import (
 from livekit.plugins import sarvam
 
 from config.scenario import CONFIG_DIR, ScenarioConfig, load_scenario
+from src.booking import (
+    SlotUnavailableError,
+    booking_system_instruction,
+    create_booking,
+    get_available_slots,
+    has_booking_request,
+    process_booking_turn,
+)
 from src.conversation_manager import ConversationContext
 from src.language_detector import LanguageDecision, decide_language
 from src.lead_capture import lead_capture_instruction, process_lead_turn, save_lead_values
+from src.scope_validator import InputCheck, check_input
 from src.stt_engine import handle_transcript_event
 
 _APPROVED_FACTS_TOKEN = "{{APPROVED_FACTS}}"
@@ -81,6 +93,7 @@ class PresaleAgent(Agent):
         scenario: ScenarioConfig,
         llm_model: llm.LLM | None = None,
         transcript_logger: logging.Logger | None = None,
+        booking_db_path: Path | str | None = None,
     ) -> None:
         """Configure the LLM agent with the selected scenario and saved call history."""
         self.conversation_context = context
@@ -88,11 +101,114 @@ class PresaleAgent(Agent):
         self.llm_model = llm_model or build_llm(scenario)
         self.seen_utterance_ids: set[str] = set()
         self.transcript_logger = transcript_logger or logging.getLogger("callsathi")
+        self.booking_db_path = (
+            Path(booking_db_path)
+            if booking_db_path is not None
+            else Path(__file__).resolve().parents[1]
+            / (
+                scenario.booking.database_path
+                if scenario.booking is not None
+                else "data/callsathi.sqlite3"
+            )
+        )
         super().__init__(
             instructions=build_system_prompt(scenario),
             llm=self.llm_model,
             chat_ctx=build_chat_context(context),
         )
+
+    async def on_user_turn_completed(
+        self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
+    ) -> None:
+        """Run the configured input scope gate before LiveKit requests an LLM reply."""
+        await self.handle_user_text(
+            new_message.raw_text_content or "",
+            turn_ctx=turn_ctx,
+            new_message=new_message,
+        )
+
+    async def handle_user_text(
+        self,
+        text: str,
+        *,
+        turn_ctx: llm.ChatContext | None = None,
+        new_message: llm.ChatMessage | None = None,
+        session: object | None = None,
+    ) -> InputCheck:
+        """Gate one caller turn, redirect clear violations, and fail open on gate errors."""
+        try:
+            result = check_input(text, self.scenario)
+            if result.match == "none" or result.topic is None:
+                return result
+
+            context = self.conversation_context
+            runtime = context.runtime_state()
+            violation = {
+                "turn": context.turn_count,
+                "topic": result.topic,
+                "layer": "input",
+                "caller_words": text,
+            }
+            runtime.scope_violations.append(violation)
+            self.transcript_logger.warning(
+                "scope_violation turn=%s topic=%s layer=%s caller_words=%r",
+                violation["turn"],
+                violation["topic"],
+                violation["layer"],
+                violation["caller_words"],
+            )
+
+            topic = next(
+                topic for topic in self.scenario.out_of_scope if topic.topic == result.topic
+            )
+            language = context.current_language
+            if result.match == "clear" and not result.has_allowed_part:
+                variants = topic.redirect_options.get(language) or [topic.redirects[language]]
+                previous_index = runtime.last_scope_redirect_index.get(topic.topic, -1)
+                redirect_index = (previous_index + 1) % len(variants)
+                runtime.last_scope_redirect_index[topic.topic] = redirect_index
+                redirect = variants[redirect_index]
+
+                if turn_ctx is None:
+                    turn_ctx = self.chat_ctx.copy()
+                if new_message is not None:
+                    message_exists = any(
+                        isinstance(item, llm.ChatMessage) and item.id == new_message.id
+                        for item in turn_ctx.items
+                    )
+                    if not message_exists:
+                        turn_ctx.items.append(new_message)
+                else:
+                    turn_ctx.add_message(role="user", content=text)
+
+                latest_turn = (
+                    context.conversation_history[-1] if context.conversation_history else None
+                )
+                if not (
+                    latest_turn and latest_turn["role"] == "user" and latest_turn["content"] == text
+                ):
+                    context.add_user_turn(text, language)
+                await self.update_chat_ctx(turn_ctx)
+
+                active_session = session or self.session
+                speech = active_session.say(redirect)
+                await speech.wait_for_playout()
+                raise StopResponse()
+
+            restricted_part = result.restricted_part or result.matched_phrase or text.strip()
+            runtime.pending_scope_instruction = (
+                f"The caller may be asking about the restricted {result.topic} part: "
+                f"{restricted_part!r}. Answer any allowed part normally. Briefly redirect only "
+                f"the restricted part, using a configured {language} redirect from the scenario."
+            )
+            return result
+        except StopResponse:
+            raise
+        except Exception:
+            self.transcript_logger.exception(
+                "scope_gate_failed; allowing the caller turn to reach the LLM"
+            )
+            return InputCheck(None, "none", False)
 
     @function_tool(
         description=(
@@ -140,6 +256,141 @@ class PresaleAgent(Agent):
             contact_name=contact_name,
             contact_phone=contact_phone,
         )
+
+    @function_tool(
+        description=(
+            "Find up to three free CallSathi follow-up meeting slots. Use an ISO date only after "
+            "the caller has confirmed the full weekday and date. Never say internal slot ids aloud."
+        )
+    )
+    async def check_slots(self, requested_date: str | None = None) -> str:
+        """Return up to three available slots, formatted with full IST dates and times."""
+        booking_config = self.scenario.booking
+        if booking_config is None:
+            return "Meeting booking is not configured for this scenario."
+        runtime = self.conversation_context.runtime_state()
+        if runtime.pending_booking_date_confirmation is not None:
+            return booking_config.prompts.date_confirmation_required.model_dump()[
+                self.conversation_context.current_language
+            ]
+        selected_date = requested_date or runtime.confirmed_booking_date
+        if (
+            runtime.confirmed_booking_date is not None
+            and selected_date != runtime.confirmed_booking_date
+        ):
+            return "Only check the calendar date the caller explicitly confirmed."
+        try:
+            slots = get_available_slots(self.booking_db_path, selected_date, limit=3)
+        except (sqlite3.Error, OSError):
+            return self._booking_database_error()
+        except ValueError:
+            return booking_config.prompts.clarify_full_date.model_dump()[
+                self.conversation_context.current_language
+            ]
+        language = self.conversation_context.current_language
+        if not slots:
+            return booking_config.prompts.no_slots.model_dump()[language]
+        runtime.confirmed_offered_slot_ids.clear()
+        runtime.confirmed_booking_slot_id = None
+        runtime.offered_booking_slots = [
+            {
+                "slot_id": slot.slot_id,
+                "start_utc": slot.start_utc.isoformat(),
+                "end_utc": slot.end_utc.isoformat(),
+                "label_en": slot.label("en"),
+                "label_hi": slot.label("hi"),
+            }
+            for slot in slots
+        ]
+        return "\n".join(
+            f"Option {number}: {slot.label(language)} [internal slot_id={slot.slot_id}]"
+            for number, slot in enumerate(slots, start=1)
+        )
+
+    @function_tool(
+        description=(
+            "Book one of the offered slots only after the caller explicitly confirms that exact "
+            "date and time. Then return the configured voice reference line. Never offer email "
+            "or text."
+        )
+    )
+    async def book_meeting(self, slot_id: int) -> str:
+        """Book only the exact slot confirmed in this call and return its spoken reference."""
+        booking_config = self.scenario.booking
+        if booking_config is None:
+            return "Meeting booking is not configured for this scenario."
+        context = self.conversation_context
+        runtime = context.runtime_state()
+        if runtime.confirmed_booking_slot_id != slot_id:
+            return booking_config.prompts.booking_confirmation_required.model_dump()[
+                context.current_language
+            ]
+        if not any(int(slot["slot_id"]) == slot_id for slot in runtime.offered_booking_slots):
+            # A selected slot is removed from the offer list only after its confirmation prompt.
+            if slot_id not in runtime.confirmed_offered_slot_ids:
+                return booking_config.prompts.slot_not_offered.model_dump()[
+                    context.current_language
+                ]
+        try:
+            booking = create_booking(
+                self.booking_db_path,
+                slot_id,
+                confirmed=True,
+                caller_name=(
+                    str(context.entities_extracted["contact_name"])
+                    if context.entities_extracted.get("contact_name")
+                    else None
+                ),
+                caller_phone=(
+                    str(context.entities_extracted["contact_phone"])
+                    if context.entities_extracted.get("contact_phone")
+                    else None
+                ),
+            )
+        except SlotUnavailableError:
+            runtime.confirmed_booking_slot_id = None
+            return booking_config.prompts.no_slots.model_dump()[context.current_language]
+        except (sqlite3.Error, OSError):
+            runtime.confirmed_booking_slot_id = None
+            return self._booking_database_error()
+        runtime.confirmed_booking_slot_id = None
+        runtime.confirmed_booking_date = None
+        runtime.confirmed_offered_slot_ids.discard(slot_id)
+        reference_line = booking_config.prompts.booking_reference.model_dump()[
+            context.current_language
+        ]
+        return reference_line.format(reference=booking.reference)
+
+    @function_tool(description="Read the configured CallSathi sales contact for the caller.")
+    async def get_sales_contact(self) -> str:
+        """Return the configured sales team name and any configured phone number."""
+        booking_config = self.scenario.booking
+        if booking_config is None:
+            return "Sales contact is not configured for this scenario."
+        contact = booking_config.sales_contact
+        if contact.phone:
+            line = booking_config.prompts.sales_contact_details.model_dump()[
+                self.conversation_context.current_language
+            ]
+            return line.format(sales_contact=contact.name, phone=contact.phone)
+        line = booking_config.prompts.sales_contact_no_phone.model_dump()[
+            self.conversation_context.current_language
+        ]
+        return line.format(sales_contact=contact.name)
+
+    def _booking_database_error(self) -> str:
+        """Return the YAML apology with the configured sales contact after a database error."""
+        booking_config = self.scenario.booking
+        if booking_config is None:
+            return "I’m sorry, I could not complete the booking."
+        contact = booking_config.sales_contact
+        name = contact.name
+        if contact.phone:
+            name = f"{name}, phone {contact.phone}"
+        line = booking_config.prompts.database_error.model_dump()[
+            self.conversation_context.current_language
+        ]
+        return line.format(sales_contact=name)
 
     async def stt_node(
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
@@ -211,7 +462,14 @@ class PresaleAgent(Agent):
         runtime = self.conversation_context.runtime_state()
         process_lead_turn(self.conversation_context, self.scenario, text)
         if runtime.awaiting_language_preference:
-            return self._resolve_language_preference(text)
+            deferred_booking_text = runtime.pending_booking_request_text
+            runtime.pending_booking_request_text = None
+            decision = self._resolve_language_preference(text)
+            if deferred_booking_text is not None:
+                process_booking_turn(
+                    self.conversation_context, self.scenario, deferred_booking_text
+                )
+            return decision
 
         decision = self.evaluate_language(text, detected_language, confidence)
         if decision.reason in {
@@ -221,20 +479,26 @@ class PresaleAgent(Agent):
             runtime.language_preference_asked = True
             if decision.action == "switch" and decision.target_language is not None:
                 self.apply_language(decision.target_language)
+            process_booking_turn(self.conversation_context, self.scenario, text)
             return decision
 
         if decision.action == "ask":
+            if has_booking_request(text):
+                runtime.pending_booking_request_text = text
             self._queue_language_preference(text, "uncertain_detection")
             return decision
 
         if not runtime.language_preference_asked and self._is_hindi_sentence(
             text, detected_language, decision
         ):
+            if has_booking_request(text):
+                runtime.pending_booking_request_text = text
             self._queue_language_preference(text, "first_hindi_sentence")
             return LanguageDecision("ask", None, "first_hindi_sentence_preference")
 
         if decision.action == "switch" and decision.target_language is not None:
             self.apply_language(decision.target_language)
+        process_booking_turn(self.conversation_context, self.scenario, text)
         return decision
 
     def _queue_language_preference(self, text: str, reason: str) -> None:
@@ -423,13 +687,21 @@ class PresaleAgent(Agent):
             prompt = runtime.pending_language_prompt
             runtime.pending_language_prompt = None
             return self._single_reply(prompt)
+        if runtime.pending_booking_prompt is not None:
+            prompt = runtime.pending_booking_prompt
+            runtime.pending_booking_prompt = None
+            return self._single_reply(prompt)
 
         activity = self._get_activity_or_raise()
         instruction = self._language_instruction(self.conversation_context.current_language)
         instruction += "\n" + lead_capture_instruction(self.conversation_context, self.scenario)
+        instruction += "\n" + booking_system_instruction(self.conversation_context, self.scenario)
         if runtime.pending_response_instruction is not None:
             instruction += " " + runtime.pending_response_instruction
             runtime.pending_response_instruction = None
+        if runtime.pending_scope_instruction is not None:
+            instruction += "\n" + runtime.pending_scope_instruction
+            runtime.pending_scope_instruction = None
         if runtime.pending_question_after_language is not None:
             instruction += (
                 " Answer the caller's pending question now: "

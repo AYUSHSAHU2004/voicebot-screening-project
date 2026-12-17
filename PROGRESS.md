@@ -513,6 +513,61 @@ Manual check pending: by voice in English and Hindi, test three restricted quest
 reset, frustration, a person request, declining the offer, choosing contact, booking a sales call,
 no-slot fallback, and the abusive calm-warning-goodbye sequence. Confirm the goodbye ends the call.
 
+## Phase 23: call records (2026-12-18)
+
+Found at the start: `src/call_records.py`, `src/recover.py` and `tests/test_call_records.py` already
+existed and were wired into `livekit_manager.py`, `llm_processor.py` and `audit.py`, but had no
+PROGRESS entry. I reviewed them against the brief and fixed two problems:
+- Masking leaks. Unmasked before: digits mixed with words ("98765 four three two one zero"), a
+  leading 0, "double"/"triple", fillers inside a number ("five, uh, four"), English digit words in
+  Devanagari ("नाइन एट सेवन", how Sarvam writes them in Hindi transcripts), ज़ीरो with a nukta,
+  English tens ("ninety eight"), an email ending a sentence, and every spoken email in either language.
+- Audio-loop blocking. Every turn line held a full masked copy of the whole context: about 70 ms of
+  CPU on the event loop per line at 400 history items, and a JSONL file that grew quadratically.
+  A worker thread cannot fix that (the GIL), so the line format changed instead.
+
+Built:
+- `src/call_records.py`:
+  - One JSONL line per turn, appended when LiveKit adds the item (after `on_user_turn_completed`,
+    checked in the 1.9.3 `agent_activity.py`), then flushed and fsynced in a worker thread.
+  - Line fields: timestamp, turn_number, history_index, role, text, language, detection_confidence,
+    topic, scope_result, e2e/transcription/llm_ttft/tts_ttfb latency (ms), interrupted, plus `item`
+    (that turn's own history entry) and `state` (every context field except the history, with
+    violations and booking reference). Cost now about 0.9 ms per line at 400 items, flat.
+  - Audit results are later lines (`record_type: audit`) linked by turn_number and history_index.
+  - At hang-up: a `call_end` line holding the full context once, then `logs/<id>.json` (atomic
+    rename): full ConversationContext plus end_time, duration_seconds, ended_reason, escalation
+    {escalated, reason, turn_number}, violations and booking_reference.
+  - Masking covers everything written to logs/ (turn lines, final JSON, review.jsonl, app log
+    messages). A spoken number is masked when its digits add up to 10 or more and it holds at least
+    one spoken word; written numbers use a 10-digit pattern with optional +91 or 0. Spoken emails
+    need "at"/"at the rate"/"एट द रेट" and a domain ending in a letters-only label after a dot.
+    Live context values are never changed; real values stay in memory and SQLite only.
+- `src/recover.py`: `python -m src.recover` rebuilds every JSONL that has no final JSON;
+  `python -m src.recover <id>` rebuilds that call; `--all` rebuilds all; `--logs-dir` picks the
+  folder (default: the project's logs/, same as the agent). A crashed call gets
+  ended_reason `recovered_after_crash` and end_time = the last written line. A half-written last line is skipped.
+
+Decisions:
+- Only the audit changes a history item after its line is written (checked every mutation point),
+  so crash recovery from items + last state is exact. A normally closed call is rebuilt from its
+  call_end line, so it matches the saved JSON byte for byte in content.
+- A 9-digit spoken run is not masked; runs of written digits alone (times like 04:30:00) are not
+  masked by the word pass. Over-masking accepted: five tens words in a row ("twenty thirty forty
+  fifty sixty") would be masked.
+- Not handled: Hindi tens words (अट्ठानवे), and a number split across two caller turns.
+
+Tests (`tests/test_call_records.py`, 36): exact masking in English (11 cases) and Hindi/Roman
+Hindi/English-in-Devanagari (8), 10 ordinary phrases left alone, live state untouched by masking,
+required turn fields and no whole history per line, crash recovery equal to the normal save except
+end fields (language switch, lead, violation, escalation, booking, audit, interrupted reply), a closed
+call's replay equal to its saved JSON, a half-written last line, a real child process killed after
+three turns then rebuilt by `python -m src.recover`, and the CLI's skip/named/unknown-id behaviour.
+
+Verified: Ruff check and format clean; pytest 252 passed, 3 live skipped. `python -m src.recover` on
+the real (empty) logs/ exits 0. Tests write only to temporary folders.
+Not verified: a real call's files on disk.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -538,5 +593,8 @@ no-slot fallback, and the abusive calm-warning-goodbye sequence. Confirm the goo
 - [ ] Phase 22: By voice in English and Hindi, test the three-question trigger and reset, upset and
   person-request offers, decline, sales-contact and scheduled-call choices, no-slot fallback, and
   the abusive sequence through call end.
+- [ ] Phase 23: Make one real call, say a phone number and an email in English and in Hindi,
+  then kill the agent mid-call and run `python -m src.recover`; read the JSONL and JSON and confirm
+  every completed turn is there and nothing private is left.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

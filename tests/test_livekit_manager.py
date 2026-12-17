@@ -45,12 +45,14 @@ class FakeSession:
         self.closed = False
         self.room: FakeRoom | None = None
         self.speech: FakeSpeech | None = None
+        self.agent: object | None = None
         self.listeners: dict[str, object] = {}
 
     async def start(self, **kwargs: object) -> None:
         """Record that the session joined its room."""
         self.started = True
         self.room = kwargs["room"]
+        self.agent = kwargs["agent"]
         self.speech = FakeSpeech(self.room, "caller-1", self)
 
     def on(self, event: str, callback: object) -> None:
@@ -100,8 +102,12 @@ class FakeRoom:
         callback(value)
 
 
-def test_session_speaks_greeting_once_and_records_turn() -> None:
-    """Starting the call speaks one greeting, records it, and closes the session."""
+@pytest.mark.parametrize("start_language", ["en", "hi"])
+def test_session_uses_start_language_for_the_whole_call(
+    start_language: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The startup language selects STT, TTS, the greeting and the LLM reply language."""
+    monkeypatch.setenv("START_LANGUAGE", start_language)
     scenario = load_scenario("presale")
     participant = SimpleNamespace(identity="caller-1")
     room = FakeRoom("test-room")
@@ -128,9 +134,9 @@ def test_session_speaks_greeting_once_and_records_turn() -> None:
         """Return a sentinel TTS object without contacting Sarvam."""
         return (language, selected)
 
-    def stt_factory(selected: object) -> object:
+    def stt_factory(selected: object, language: str) -> object:
         """Return a sentinel STT object without contacting Sarvam."""
-        return selected
+        return (selected, language)
 
     def llm_factory(selected: object) -> object:
         """Return a sentinel LLM object without contacting Sarvam."""
@@ -150,15 +156,21 @@ def test_session_speaks_greeting_once_and_records_turn() -> None:
     assert len(sessions) == 1
     assert sessions[0].started
     assert sessions[0].kwargs["vad"] is None
+    assert sessions[0].kwargs["stt"] == (scenario, start_language)
+    assert sessions[0].kwargs["tts"] == (start_language, scenario)
     assert sessions[0].kwargs["turn_handling"] == scenario.turn_handling.model_dump()
     assert sessions[0].kwargs["turn_handling"]["preemptive_generation"]["enabled"] is False
-    assert sessions[0].spoken == [scenario.languages["en"].greeting]
+    assert sessions[0].spoken == [scenario.languages[start_language].greeting]
     assert sessions[0].speech is not None and sessions[0].speech.waited
     assert sessions[0].closed
     assert context.turn_count == 0
+    assert context.current_language == start_language
     assert len(context.conversation_history) == 1
     assert context.conversation_history[0]["role"] == "assistant"
-    assert context.conversation_history[0]["content"] == scenario.languages["en"].greeting
+    assert context.conversation_history[0]["content"] == scenario.languages[start_language].greeting
+    assert sessions[0].agent is not None
+    expected_reply_language = "Hindi" if start_language == "hi" else "English"
+    assert f"Reply only in {expected_reply_language}" in sessions[0].agent.instructions
 
 
 def test_transcript_events_save_only_unique_nonempty_finals_in_order(

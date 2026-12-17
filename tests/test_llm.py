@@ -114,3 +114,20 @@ def test_fake_llm_gets_earlier_turns_and_reply_is_saved_once() -> None:
     assert record_spoken_assistant(context, spoken_item, seen_items)
     assert not record_spoken_assistant(context, spoken_item, seen_items)
     assert context.conversation_history[-1]["content"] == chunks[0]
+
+
+def test_hindi_prompt_pins_reply_to_devanagari_and_polite_register() -> None:
+    """Hindi startup instructions keep replies in Devanagari and use aap and feminine verbs."""
+    context = ConversationContext(conversation_id="hindi-call", current_language="hi")
+    agent = llm_processor.PresaleAgent(
+        context,
+        load_scenario("presale"),
+        FakeLLM("नमस्ते।"),
+        reply_language="hi",
+    )
+
+    instructions = str(agent.instructions)
+    assert "Reply only in Hindi written in Devanagari" in instructions
+    assert "calendar, demo, and team in English" in instructions
+    assert "aap (आप)" in instructions
+    assert "feminine verbs" in instructions

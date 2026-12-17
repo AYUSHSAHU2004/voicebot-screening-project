@@ -9,14 +9,16 @@ from config.scenario import ScenarioConfig, load_scenario
 from src.conversation_manager import ConversationContext
 
 
-def build_stt(scenario: ScenarioConfig | None = None) -> sarvam.STTRealtime:
-    """Create the fast English Sarvam realtime recognizer with the product as a keyterm."""
+def build_stt(scenario: ScenarioConfig | None = None, language: str = "en") -> sarvam.STTRealtime:
+    """Create the fast Sarvam realtime recognizer for the configured language."""
     selected = scenario or load_scenario()
+    if language not in selected.languages:
+        raise ValueError(f"Scenario {selected.scenario!r} has no {language!r} language")
     return sarvam.STTRealtime(
         model="saaras:v4",
         stream_type="fast",
         mode="transcribe",
-        language="en-IN",
+        language=selected.languages[language].code,
         keyterms=[selected.product],
     )
 

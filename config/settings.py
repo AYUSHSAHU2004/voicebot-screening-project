@@ -5,6 +5,7 @@ Run `python -m config.settings` to check .env: it names any missing key and neve
 
 import sys
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,6 +39,7 @@ class Settings(BaseSettings):
     livekit_api_secret: SecretStr = Field(min_length=1)
     sarvam_api_key: SecretStr = Field(min_length=1)
     backup_llm_api_key: SecretStr | None = None
+    start_language: Literal["en", "hi"] = "en"
 
 
 def load_settings(env_file: Path | str | None = DEFAULT_ENV_FILE) -> Settings:

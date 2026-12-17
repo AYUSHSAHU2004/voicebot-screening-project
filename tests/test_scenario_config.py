@@ -1,6 +1,7 @@
 """Tests for scenario YAML loading and startup validation."""
 
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -39,6 +40,21 @@ def test_all_scenario_files_load(scenario: str) -> None:
     assert config.turn_handling.preemptive_generation.enabled is False
 
 
+@pytest.mark.parametrize("scenario", ["presale", "sales", "marketing"])
+def test_hindi_yaml_lines_use_polite_pronouns(scenario: str) -> None:
+    """All configured Hindi lines avoid informal second-person pronouns."""
+    raw = yaml.safe_load((SCENARIO_FILES / f"{scenario}_config.yaml").read_text(encoding="utf-8"))
+    hindi_lines = [topic["redirects"]["hi"] for topic in raw["out_of_scope"]]
+    hindi_lines.append(raw["languages"]["hi"]["greeting"])
+    hindi_lines.extend(raw["languages"]["hi"]["fallback_lines"])
+    roman_informal = re.compile(r"(?<![A-Za-z])(?:tum|tu)(?![A-Za-z])", re.IGNORECASE)
+    devanagari_informal = re.compile(r"(?<![\u0900-\u097F])(?:तुम|तू)(?![\u0900-\u097F])")
+
+    for line in hindi_lines:
+        assert roman_informal.search(line) is None
+        assert devanagari_informal.search(line) is None
+
+
 def test_defaults_to_presale() -> None:
     """Presale is selected when SCENARIO is unset."""
     assert load_scenario().scenario == "presale"
@@ -68,6 +84,7 @@ def test_startup_exports_loaded_livekit_settings(monkeypatch: pytest.MonkeyPatch
             livekit_api_key=SimpleNamespace(get_secret_value=lambda: "fake-key"),
             livekit_api_secret=SimpleNamespace(get_secret_value=lambda: "fake-secret"),
             sarvam_api_key=SimpleNamespace(get_secret_value=lambda: "fake-sarvam-key"),
+            start_language="hi",
         ),
     )
     monkeypatch.setattr(main_module, "run_agent", lambda mode: None)
@@ -79,6 +96,7 @@ def test_startup_exports_loaded_livekit_settings(monkeypatch: pytest.MonkeyPatch
     assert os.environ["LIVEKIT_API_KEY"] == "fake-key"
     assert os.environ["LIVEKIT_API_SECRET"] == "fake-secret"
     assert os.environ["SARVAM_API_KEY"] == "fake-sarvam-key"
+    assert os.environ["START_LANGUAGE"] == "hi"
 
 
 def test_unknown_scenario_names_file_and_field() -> None:

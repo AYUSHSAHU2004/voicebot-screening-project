@@ -235,3 +235,21 @@ Live check passed (2026-12-17, from the supplied log): assistant replies were ma
 and the assistant replied after the caller continued. "Hmm" was transcribed and received a response.
 The turn log lines included all four latency fields, with unavailable values shown as `None`.
 Phase 9 is complete.
+
+## Phase 10: Hindi-only calls (2026-12-17)
+
+Built:
+- Added validated `START_LANGUAGE=en|hi` to settings and `.env.example`; the startup process passes
+  the selected value to the LiveKit worker. It defaults to English.
+- `src/livekit_manager.py` uses the selected language for the initial ConversationContext language,
+  STT, TTS voice, greeting and reply instructions. No mid-call language switching was added.
+- `src/stt_engine.py` reads the BCP-47 code from the scenario language config. The LLM prompt for Hindi
+  calls requires Devanagari, keeps calendar/demo/team in English, uses respectful aap, and uses feminine
+  self-reference.
+- Reviewed and revised Hindi greetings, fallbacks and redirects across all three YAML files. Tests
+  check that no configured Hindi line uses informal tum/tu pronouns.
+- Added tests for Hindi setting propagation, `hi-IN`, the configured Hindi speaker and Hindi prompt.
+
+Verified: `.venv\\Scripts\\python.exe -m pytest` (48 passed); Ruff check and format check pass.
+Not yet verified live: complete a 10-turn Hindi call and have a fluent Hindi speaker review the
+greeting, replies and pronunciation.

@@ -46,10 +46,12 @@ class PresaleAgent(Agent):
         scenario: ScenarioConfig,
         llm_model: llm.LLM | None = None,
         transcript_logger: logging.Logger | None = None,
+        reply_language: str | None = None,
     ) -> None:
         """Configure the LLM agent with the selected scenario and saved call history."""
         self.conversation_context = context
         self.scenario = scenario
+        self.reply_language = reply_language or context.current_language
         self.llm_model = llm_model or build_llm(scenario)
         self.seen_utterance_ids: set[str] = set()
         self.transcript_logger = transcript_logger or logging.getLogger("callsathi")
@@ -74,13 +76,18 @@ class PresaleAgent(Agent):
 
     def _temporary_prompt(self) -> str:
         """Return the short Phase 8 prompt that Phase 14 will replace."""
-        return (
-            "You are a polite assistant for CallSathi. Answer in the caller's language. "
-            "Use at most two short sentences, ask at most one question per turn, and do not use "
-            "lists or symbols. Be accurate and use earlier conversation details when helpful. "
-            "When speaking Hindi, write in Devanagari, address the caller as aap, and use "
-            "feminine verbs for yourself."
+        instructions = (
+            "You are a polite assistant for CallSathi. Use at most two short sentences, ask at "
+            "most one question per turn, and do not use lists or symbols. Be accurate and use "
+            "earlier conversation details when helpful. "
         )
+        if self.reply_language == "hi":
+            return instructions + (
+                "Reply only in Hindi written in Devanagari. Keep common business words such as "
+                "calendar, demo, and team in English. Always address the caller respectfully as "
+                "aap (आप), and use feminine verbs when speaking about yourself."
+            )
+        return instructions + "Reply only in English."
 
     def llm_node(
         self,

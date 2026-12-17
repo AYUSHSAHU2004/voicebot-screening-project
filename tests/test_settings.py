@@ -23,6 +23,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Remove real keys from the process environment so only test values are seen."""
     for key in FAKE:
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("START_LANGUAGE", raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +46,19 @@ def test_loads_all_keys_from_env_file(tmp_path: Path) -> None:
     assert s.sarvam_api_key.get_secret_value() == FAKE["SARVAM_API_KEY"]
     assert s.backup_llm_api_key is not None
     assert s.backup_llm_api_key.get_secret_value() == FAKE["BACKUP_LLM_API_KEY"]
+    assert s.start_language == "en"
+
+
+def test_start_language_loads_from_env_file(tmp_path: Path) -> None:
+    """START_LANGUAGE accepts the Hindi startup choice from .env."""
+    settings = load_settings(write_env(tmp_path, {**FAKE, "START_LANGUAGE": "hi"}))
+    assert settings.start_language == "hi"
+
+
+def test_invalid_start_language_names_the_setting(tmp_path: Path) -> None:
+    """An unsupported startup language is rejected with the setting name."""
+    with pytest.raises(SettingsError, match="START_LANGUAGE"):
+        load_settings(write_env(tmp_path, {**FAKE, "START_LANGUAGE": "hinglish"}))
 
 
 @pytest.mark.parametrize("key", REQUIRED)
@@ -96,9 +110,11 @@ def test_environment_variables_are_read(monkeypatch: pytest.MonkeyPatch) -> None
     """Keys set in the process environment work without any .env file."""
     for key, value in FAKE.items():
         monkeypatch.setenv(key, value)
+    monkeypatch.setenv("START_LANGUAGE", "hi")
     assert (
         load_settings(env_file=None).livekit_api_key.get_secret_value() == FAKE["LIVEKIT_API_KEY"]
     )
+    assert load_settings(env_file=None).start_language == "hi"
 
 
 def test_printing_settings_hides_secrets(

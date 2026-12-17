@@ -16,6 +16,7 @@ def main() -> None:
     os.environ["LIVEKIT_API_KEY"] = settings.livekit_api_key.get_secret_value()
     os.environ["LIVEKIT_API_SECRET"] = settings.livekit_api_secret.get_secret_value()
     os.environ["SARVAM_API_KEY"] = settings.sarvam_api_key.get_secret_value()
+    os.environ["START_LANGUAGE"] = settings.start_language
     mode = sys.argv[1] if len(sys.argv) > 1 else "console"
     if mode not in {"console", "dev", "start"}:
         raise SystemExit("Usage: python -m src.main [console|dev|start]")

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from collections.abc import Callable
 from contextvars import Token
 
@@ -79,6 +80,7 @@ def record_conversation_item(
 async def run_call(
     job_ctx: JobContext,
     scenario: ScenarioConfig | None = None,
+    start_language: str | None = None,
     tts_factory: Callable[..., object] = build_tts,
     stt_factory: Callable[..., object] = build_stt,
     llm_factory: Callable[..., object] = build_llm,
@@ -86,6 +88,11 @@ async def run_call(
 ) -> ConversationContext:
     """Join the caller's room, speak one greeting, and release session resources."""
     selected = scenario or load_scenario()
+    initial_language = (
+        start_language if start_language is not None else os.environ.get("START_LANGUAGE", "en")
+    )
+    if initial_language not in {"en", "hi"} or initial_language not in selected.languages:
+        raise ValueError("START_LANGUAGE must be 'en' or 'hi' and exist in the scenario config")
     caller_left = asyncio.Event()
     caller_identity: str | None = None
 
@@ -102,7 +109,7 @@ async def run_call(
         caller_identity = participant.identity
         context = ConversationContext(
             conversation_id=job_ctx.room.name or participant.identity,
-            current_language="en",
+            current_language=initial_language,
             scenario=selected.scenario,
         )
         logger = configure_logging()
@@ -116,8 +123,8 @@ async def run_call(
                 record_conversation_item(context, item, seen_item_ids, logger)
 
         session = session_factory(
-            stt=stt_factory(selected),
-            tts=tts_factory("en", selected),
+            stt=stt_factory(selected, initial_language),
+            tts=tts_factory(initial_language, selected),
             vad=None,
             turn_handling=selected.turn_handling.model_dump(),
         )
@@ -128,10 +135,11 @@ async def run_call(
                 selected,
                 llm_model=llm_factory(selected),
                 transcript_logger=logger,
+                reply_language=initial_language,
             ),
             room=job_ctx.room,
         )
-        greeting = selected.languages["en"].greeting
+        greeting = selected.languages[initial_language].greeting
         speech = session.say(greeting)
         await speech.wait_for_playout()
         await caller_left.wait()

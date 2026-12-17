@@ -12,12 +12,12 @@ out_of_scope:
     trigger_phrases: [exact price, guaranteed discount, price promise]
     redirects:
       en: "I can arrange a conversation with our team to discuss pricing."
-      hi: "मैं कीमत पर बात करने के लिए हमारी टीम के साथ बातचीत तय कर सकती हूँ।"
+      hi: "कीमत पर चर्चा के लिए मैं हमारी team के साथ एक meeting तय कर सकती हूँ।"
   - topic: unrelated personal advice
     trigger_phrases: [medical advice, legal advice, personal investment]
     redirects:
       en: "I can help with CallSathi and your business calling needs."
-      hi: "मैं CallSathi और आपके कारोबार की कॉल संबंधी ज़रूरतों में मदद कर सकती हूँ।"
+      hi: "मैं CallSathi और आपके कारोबार की customer calls से जुड़ी ज़रूरतों में मदद कर सकती हूँ।"
 qualification_fields:
   - name: business_type
     description: What kind of business the caller runs
@@ -47,9 +47,9 @@ languages:
     code: hi-IN
     voice: simran_hi_conversation
     pace: 1.0
-    greeting: "नमस्ते, CallSathi में आपका स्वागत है। मैं सिमरन हूँ। आज मैं आपके कारोबार की कॉल में कैसे मदद कर सकती हूँ?"
+    greeting: "नमस्ते, CallSathi में आपका स्वागत है। मैं सिमरन हूँ। आज आपके business calls के लिए मैं आपकी कैसे मदद कर सकती हूँ?"
     fallback_lines:
-      - "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया फिर से कहेंगे?"
+      - "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया इसे दोहरा सकते हैं?"
       - "क्या आप हिंदी में बात करना चाहेंगे या अंग्रेज़ी में?"
 limits:
   max_tokens: 150

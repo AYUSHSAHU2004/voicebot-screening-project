@@ -8,7 +8,7 @@ out_of_scope:
     trigger_phrases: [YOUR_TRIGGER_PHRASE]
     redirects:
       en: "I can help with YOUR_PRODUCT."
-      hi: "मैं YOUR_PRODUCT के बारे में मदद कर सकती हूँ।"
+      hi: "मैं YOUR_PRODUCT के बारे में जानकारी दे सकती हूँ।"
 qualification_fields:
   - name: YOUR_LEAD_FIELD
     description: YOUR_FIELD_DESCRIPTION
@@ -24,8 +24,8 @@ languages:
     code: hi-IN
     voice: placeholder_hi_voice
     pace: 1.0
-    greeting: "नमस्ते, YOUR_PRODUCT में आपका स्वागत है। मैं आपकी कैसे मदद कर सकती हूँ?"
-    fallback_lines: ["माफ़ कीजिए, क्या आप कृपया फिर से कहेंगे?"]
+    greeting: "नमस्ते, YOUR_PRODUCT में आपका स्वागत है। मैं आपकी किस तरह मदद कर सकती हूँ?"
+    fallback_lines: ["माफ़ कीजिए, क्या आप कृपया अपनी बात दोहरा सकते हैं?"]
 limits:
   max_tokens: 300
   temperature: 0.3

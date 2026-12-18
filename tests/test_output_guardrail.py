@@ -291,6 +291,66 @@ def test_other_configured_commitments_and_mixed_integration_are_blocked(
     assert result.topic == topic
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Got it, CallSathi works with Google Calendar.",
+        "CallSathi works with Google Calendar, so that should fit well.",
+        "CallSathi works with Google Calendar, so that fits well.",
+    ],
+)
+def test_approved_google_calendar_allows_ordinary_context(sentence: str) -> None:
+    """Ordinary wording around the approved integration is not treated as another tool."""
+    result = check_output(
+        sentence,
+        ConversationContext(conversation_id="approved-calendar-prefix"),
+        load_scenario("presale"),
+    )
+
+    assert result.allowed
+
+
+OPENERS = (
+    "Sure,", "Yes,", "Yes, absolutely,", "Okay,", "OK,", "Great,", "Of course,", "Right,",
+    "जी,", "जी, बिल्कुल,", "हाँ,", "Ji, bilkul,", "Haan,",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("opener", OPENERS)
+def test_spoken_openers_before_the_approved_integration_are_allowed(opener: str) -> None:
+    """A polite opener is not taken for an unknown tool name, in English or Hindi.
+
+    Bug: after "works with" or "के साथ", every word that was not an approved tool or filler
+    counted as an unknown integration, so "Sure, CallSathi works with Google Calendar." was
+    replaced by the redirect.
+    """
+    context = ConversationContext(conversation_id="approved-calendar-opener")
+    scenario = load_scenario("presale")
+
+    assert check_output(
+        f"{opener} CallSathi works with Google Calendar.", context, scenario
+    ).allowed
+    assert check_output(
+        f"{opener} CallSathi Google Calendar के साथ काम करती है।", context, scenario
+    ).allowed
+
+
+@pytest.mark.parametrize("opener", OPENERS)
+def test_spoken_openers_do_not_let_an_unapproved_integration_through(opener: str) -> None:
+    """The same openers before a tool that is not approved are still blocked."""
+    context = ConversationContext(conversation_id="unapproved-opener")
+    scenario = load_scenario("presale")
+
+    for sentence in (
+        f"{opener} CallSathi works with Salesforce.",
+        f"{opener} CallSathi integrates with HubSpot and Google Calendar.",
+        f"{opener} CallSathi Salesforce के साथ काम करती है।",
+    ):
+        result = check_output(sentence, context, scenario)
+        assert not result.allowed, sentence
+        assert result.topic == "unapproved_integration"
+
+
 def test_caller_numbers_meeting_dates_and_booking_references_are_allowed() -> None:
     """Caller-provided figures, meeting dates and confirmed booking codes remain speakable."""
     context = ConversationContext(conversation_id="allowed-output-values")

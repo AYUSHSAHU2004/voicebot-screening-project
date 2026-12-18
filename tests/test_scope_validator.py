@@ -157,6 +157,32 @@ def test_partial_trigger_is_possible_and_does_not_stop_the_llm() -> None:
     assert not result.has_allowed_part
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I already told you that",
+        "another robot",
+        "मैंने अभी-अभी अपना नाम बताया था, आप ध्यान से क्यों नहीं सुनतीं?",
+    ],
+)
+def test_upset_or_ordinary_phrases_do_not_match_scope_topics(text: str) -> None:
+    """A shared generic word alone does not turn frustration into an out-of-scope topic."""
+    result = check_input(text, load_scenario("presale"))
+
+    assert result.match == "none", result
+    assert result.topic is None
+
+
+def test_possible_match_quotes_only_words_the_caller_actually_used() -> None:
+    """A possible match's redirect note uses caller words, never a full YAML trigger phrase."""
+    text = "What is the cost?"
+    result = check_input(text, load_scenario("presale"))
+
+    assert result.match == "possible"
+    assert result.topic == "pricing"
+    assert result.restricted_part == "cost"
+
+
 def test_clear_redirect_saves_caller_history_and_rotates_variants() -> None:
     """A clear violation is saved before the reply is stopped, and redirects rotate per call."""
     scenario = load_scenario("presale")

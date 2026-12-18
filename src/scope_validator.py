@@ -57,6 +57,7 @@ _COMMON_TOKENS = frozenset(
         "is",
         "it",
         "me",
+        "much",
         "my",
         "of",
         "on",
@@ -98,6 +99,8 @@ _COMMON_TOKENS = frozenset(
         "sakte",
         "sakti",
         "hai",
+        "आप",
+        "से",
         "call",
         "calls",
         "customer",
@@ -302,8 +305,32 @@ _INTEGRATION_FILLER_WORDS = frozenset(
         "the",
         "a",
         "an",
+        # Spoken openers ("Sure, CallSathi works with ..."): never a tool name. Any word not
+        # listed here or approved still counts as an unknown integration and is blocked.
+        "got",
+        "sure",
+        "yes",
+        "okay",
+        "ok",
+        "great",
+        "right",
+        "absolutely",
+        "of",
+        "course",
+        "ji",
+        "haan",
+        "bilkul",
+        "जी",
+        "हाँ",
+        "बिल्कुल",
         "and",
         "or",
+        "so",
+        "that",
+        "should",
+        "fit",
+        "fits",
+        "well",
         "with",
         "to",
         "for",
@@ -461,7 +488,7 @@ def check_input(text: str, scenario: ScenarioConfig | None = None) -> InputCheck
             restricted_part=matched_phrase,
         )
 
-    possible_hits: list[tuple[int, int, OutOfScopeTopic, str]] = []
+    possible_hits: list[tuple[int, int, OutOfScopeTopic, str, str]] = []
     message_tokens = set(masked_text.split()) - _COMMON_TOKENS
     product_tokens = set(normalize_text(selected.product).split())
     message_tokens -= product_tokens
@@ -471,17 +498,27 @@ def check_input(text: str, scenario: ScenarioConfig | None = None) -> InputCheck
                 phrase_tokens = set(normalize_text(phrase).split()) - _COMMON_TOKENS
                 phrase_tokens -= product_tokens
                 shared = message_tokens & phrase_tokens
-                if len(shared) >= 2 or any(len(token) >= 4 for token in shared):
-                    possible_hits.append((len(shared), len(phrase_tokens), topic, phrase))
+                single_distinctive_match = (
+                    len(shared) == 1 and len(phrase_tokens) == 1 and len(next(iter(shared))) >= 4
+                )
+                if len(shared) >= 2 or single_distinctive_match:
+                    caller_words = " ".join(
+                        token for token in masked_text.split() if token in shared
+                    )
+                    possible_hits.append(
+                        (len(shared), len(phrase_tokens), topic, phrase, caller_words)
+                    )
 
     if possible_hits:
-        _, _, matched_topic, matched_phrase = max(possible_hits, key=lambda hit: (hit[0], hit[1]))
+        _, _, matched_topic, matched_phrase, caller_words = max(
+            possible_hits, key=lambda hit: (hit[0], hit[1])
+        )
         return InputCheck(
             matched_topic.topic,
             "possible",
             allowed_found or _has_other_sentence(text, selected.out_of_scope),
             matched_phrase=matched_phrase,
-            restricted_part=matched_phrase,
+            restricted_part=caller_words,
         )
     return InputCheck(None, "none", allowed_found)
 

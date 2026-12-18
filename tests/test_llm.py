@@ -257,3 +257,51 @@ def test_language_cycle_updates_tts_prompt_and_keeps_previous_turns(monkeypatch)
         ("hi", "en"),
         ("en", "hi"),
     ]
+
+
+def test_turn_instruction_comes_after_the_callers_latest_words(monkeypatch) -> None:
+    """The reply language rule is the last thing the model reads, not buried before the prompt.
+
+    Bug: it was added with created_at=0, so LiveKit inserted it at index 0, before the system
+    prompt and every Hindi fact and example; English calls then got Hindi replies.
+    """
+    context = ConversationContext(conversation_id="instruction-order", current_language="en")
+    scenario = load_scenario("presale")
+    fake_llm = FakeLLM("CallSathi automates customer calls.")
+    agent = llm_processor.PresaleAgent(context, scenario, fake_llm)
+    activity = SimpleNamespace(
+        session=SimpleNamespace(conn_options=SimpleNamespace(llm_conn_options=APIConnectOptions()))
+    )
+    monkeypatch.setattr(agent, "_get_activity_or_raise", lambda: activity)
+    # As LiveKit builds it for a turn: the agent's instructions first, then the conversation.
+    chat_ctx = agent.chat_ctx.copy()
+    chat_ctx.add_message(role="system", content=str(agent.instructions))
+    chat_ctx.add_message(role="assistant", content="Hello, how can I help?")
+    chat_ctx.add_message(role="user", content="Sorry, I don't understand. What is CallSathi?")
+
+    async def collect_reply() -> list[str]:
+        """Run the agent node once."""
+        return [chunk async for chunk in agent.llm_node(chat_ctx, [], ModelSettings())]
+
+    asyncio.run(collect_reply())
+
+    sent = fake_llm.received_contexts[0]
+    assert sent[0] == ("system", str(agent.instructions))
+    assert sent[-2] == ("user", "Sorry, I don't understand. What is CallSathi?")
+    assert sent[-1][0] == "system"
+    assert sent[-1][1].startswith("Reply only in English.")
+
+
+def test_hindi_turn_instruction_says_how_to_address_the_caller() -> None:
+    """Feminine verbs are for Simran only; the caller gets plural verbs, not a guessed gender.
+
+    Bug: the instruction mentioned only feminine verbs for herself, and replies used them for
+    the caller too ("क्या आप बताएँगी?").
+    """
+    context = ConversationContext(conversation_id="hindi-caller-verbs", current_language="hi")
+    agent = llm_processor.PresaleAgent(context, load_scenario("presale"), FakeLLM("जी।"))
+
+    instruction = agent._language_instruction("hi")
+
+    assert "feminine verbs only about yourself" in instruction
+    assert "plural verbs such as बताइए or बताएँगे for the caller" in instruction

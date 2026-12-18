@@ -1,6 +1,7 @@
 """Build the Sarvam speech synthesizer for a configured scenario language."""
 
-import aiohttp
+from typing import Any
+
 from livekit.plugins import sarvam
 
 from config.scenario import ScenarioConfig, load_scenario
@@ -10,11 +11,12 @@ def build_tts(
     language: str,
     scenario: ScenarioConfig | None = None,
     *,
-    http_session: aiohttp.ClientSession | None = None,
+    http_session: Any | None = None,
 ) -> sarvam.TTS:
     """Create a Sarvam TTS instance using the scenario's voice for language.
 
-    http_session is only for use outside a LiveKit job, such as the apology audio script.
+    http_session is what the plugin connects with: a PacedSession in a call, or a plain
+    aiohttp session outside a LiveKit job, such as in the apology audio script.
     """
     selected_scenario = scenario or load_scenario()
     if language not in selected_scenario.languages:

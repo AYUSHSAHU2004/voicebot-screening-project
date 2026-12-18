@@ -897,6 +897,85 @@ Updated one earlier test to the new contract: the fake settings in
 Verified: Ruff check and format clean; pytest 390 passed, 3 live skipped.
 Not verified: a real call across a handover (the phase's Done when).
 
+## Phase 29: calls running together (2026-12-18)
+
+Confirmed in the installed 1.9.3 source before building:
+- On Windows the worker's default executor is `JobExecutorType.THREAD`: every call is a thread
+  in one process, each with its own event loop. Anything module-level, the shared "callsathi"
+  logger and the SQLite file really are shared between live calls.
+- `AgentSession.aclose()` does not close the STT, voice or LLM it was given, and LiveKit's
+  fallback wrappers do not close the services inside them, so nothing closed Sarvam's sockets
+  or the LLMs' HTTP clients at the end of a call.
+- Sarvam's `STTRealtime` and `TTS` open every new WebSocket with `http_session.ws_connect(...)`
+  and accept an `http_session`; the voice keeps its socket in a pool and reuses it. A refused
+  handshake raises aiohttp's `WSServerHandshakeError` with the HTTP status.
+- Agents registered with an `agent_name` (ours: "callsathi") are only sent to a room the
+  caller's token, or a dispatch call, asks for.
+
+Review of `src/` for anything shared between calls:
+- Fine: every module-level name is a constant (regexes, frozensets, tuples, read-only mappings,
+  paths) or the `conversation_id` ContextVar, which is per task. The scenario is loaded per call
+  and never changed. Language, lead details, history, counters and tasks all live in the call's
+  ConversationContext. Only `main.py` writes `os.environ`, before any call starts.
+- Fixed: SQLite connections were never closed (`with sqlite3.connect()` only commits), and the
+  database had no WAL, so one call's booking blocked other calls' slot lookups.
+- Fixed: the booking lookups ran on the call's event loop, so a busy database froze that call's
+  audio for up to 30 s. They now run in a worker thread.
+- Fixed: two calls upgrading an old database at the same moment could both add
+  `escalation_reason`; the second now ignores "duplicate column name".
+- Fixed: a reused room name shared one record. Console mode names every room "console-room", so
+  later calls appended to the same JSONL and overwrote the same JSON. Each call now claims its
+  own name (`console-room`, `console-room-2`, ...) by creating its JSONL exclusively.
+- Fixed: two calls setting up the shared logger at once could add its handler twice (every line
+  written twice). It is now set up once in `main.py`, before any call.
+- Fixed: services and sockets left open at the end of a call (see above).
+
+Built:
+- `src/sarvam_connections.py`: `PacedSession`, one per call, given to the Sarvam STT and voice.
+  Each new WebSocket first waits a random 0 to `reliability.connection_spacing_seconds` (0.8 s);
+  a 429 refusal waits `rate_limit_retry_seconds` (2 s) plus another random wait and tries once
+  more, logged as `sarvam_connection_rate_limited`. Reused pooled sockets are not delayed. Worst
+  case 3.6 s, inside the 5 s speech timeouts; a test checks this for every scenario.
+- `src/booking.py`: `_connect` closes its connection; `PRAGMA journal_mode = WAL` when the
+  database is set up; the 30 s busy timeout is kept.
+- `src/fallback.py`: the three wrappers close the services inside them.
+- `src/livekit_manager.py`: `close_call_resources()` closes the STT, voice and LLM and the call's
+  sockets after the session closes, then logs `call_cleanup services_closed=<n>
+  tasks_remaining=<n> connections_remaining=<n> connections_opened=<n>`. Tasks counted are the
+  call's audit, recording, silence, failure and STT handover tasks.
+- `src/call_records.py`: `claim_conversation_id()`.
+- `scripts/open_test_calls.py`: opens N LiveKit Meet tabs (default 3), each in a new room with a
+  one-hour token that dispatches "callsathi". It prints only the room names.
+- YAML (all three scenarios): `connection_spacing_seconds` and `rate_limit_retry_seconds`.
+
+Decisions:
+- The spacing is a random wait per call rather than a queue shared by all calls, so it needs no
+  shared state. It cannot guarantee a gap between two calls, only makes a collision unlikely;
+  the 429 retry covers the rest.
+- Only HTTP 429 is retried. A close code 1003 after connecting stays a Phase 27 failure.
+
+Tests: `tests/test_concurrent_calls.py` (24):
+- **Five calls at once in one loop:** English, Hindi and a mid-call switch, different companies
+  and team sizes. Each record and JSONL holds only its own caller's details and language; every
+  log line carries its own conversation id; no task is left; each logs `call_cleanup` with
+  `services_closed=3 tasks_remaining=0`.
+- **Five calls as threads** (as on Windows) sharing one log folder and one SQLite file, each
+  booking a slot: five different references, five bookings, WAL on, no errors.
+- Reused room name gets separate files; 20 threads claiming one name get 20 names.
+- Closing: a failing close is logged and the rest still close; a running task is counted; the
+  LLM wrapper closes both models.
+- Spacing: random waits within 0.8 s; one 429 retried after 2 to 2.8 s; a second 429, or a 401,
+  403 or 500, is not retried; open sockets counted and closed; the Sarvam plugins connect
+  through the call's PacedSession and do not own it.
+- SQLite: every connection closed; WAL and the busy timeout; ten threads racing for one slot give
+  one booking and nine "slot taken"; a slow database does not freeze the call's loop.
+- The test-call tokens join their own rooms and dispatch "callsathi".
+
+Each fix was undone one at a time to check that a test fails without it.
+
+Verified: Ruff check and format clean; pytest 414 passed, 3 live skipped.
+Not verified: three real calls at once (the phase's Done when).
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -944,5 +1023,11 @@ Not verified: a real call across a handover (the phase's Done when).
   greeting, no gap, the bot remembers a fact from before, a language switch still works after,
   `stt_stream_opened stream=2` and `stream=3` in the log, and `"stt_handovers": 2` in the
   record. Then set it back to 25.
+- [ ] Phase 29: Start `python -m src.main dev`, then `python -m scripts.open_test_calls 3`.
+  Talk in all three at once: English with one company, Hindi with another, a switch in the
+  third; book a slot in two. Check each `logs/test-*.json` has only its own caller's details and
+  language, each JSON log line in the agent's terminal names the room it belongs to as
+  `conversation_id` (no line mixes calls), and each call logs
+  `call_cleanup ... tasks_remaining=0 connections_remaining=0`.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

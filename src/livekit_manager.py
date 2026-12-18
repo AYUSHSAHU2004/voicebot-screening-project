@@ -12,7 +12,7 @@ from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm, room
 
 from config.scenario import ScenarioConfig, load_scenario
 from src.audit import schedule_exchange_audit, wait_for_pending_audits
-from src.call_records import CallRecordWriter
+from src.call_records import CallRecordWriter, claim_conversation_id
 from src.conversation_manager import ConversationContext
 from src.fallback import (
     APOLOGY_PROVIDER,
@@ -26,6 +26,7 @@ from src.fallback import (
 )
 from src.llm_processor import PresaleAgent
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
+from src.sarvam_connections import PacedSession
 from src.silence_handler import SilenceHandler
 from src.stt_engine import build_noise_filter
 from src.stt_rotation import SttRotation
@@ -133,15 +134,20 @@ async def run_call(
     job_ctx: JobContext,
     scenario: ScenarioConfig | None = None,
     start_language: str | None = None,
-    tts_factory: Callable[..., object] = build_fallback_tts,
-    stt_factory: Callable[..., object] = build_fallback_stt,
+    tts_factory: Callable[..., object] | None = None,
+    stt_factory: Callable[..., object] | None = None,
     llm_factory: Callable[..., object] = build_fallback_llm,
     noise_filter_factory: Callable[..., object] = build_noise_filter,
     session_factory: Callable[..., AgentSession] = AgentSession,
     record_dir: Path | str | None = None,
     stt_rotate_minutes: float | None = None,
 ) -> ConversationContext:
-    """Join the caller's room, run the call until it ends, then save its record."""
+    """Join the caller's room, run the call until it ends, then save its record.
+
+    Without tts_factory or stt_factory, the Sarvam wrappers are built with this call's own
+    PacedSession, which spaces out their new connections. Everything the call opened is closed
+    when it ends, and the call_cleanup log line counts what is still open (should be 0).
+    """
     selected = scenario or load_scenario()
     initial_language = (
         start_language if start_language is not None else os.environ.get("START_LANGUAGE", "en")
@@ -177,6 +183,8 @@ async def run_call(
     failures: ServiceFailureHandler | None = None
     rotation: SttRotation | None = None
     provider_services: list[object] = []
+    services: dict[str, object] = {}
+    paced: PacedSession | None = None
     log_token: Token[str | None] | None = None
 
     def end_call(reason: str) -> None:
@@ -196,18 +204,21 @@ async def run_call(
     try:
         participant = await job_ctx.wait_for_participant()
         caller_identity = participant.identity
-        context = ConversationContext(
-            conversation_id=job_ctx.room.name or participant.identity,
-            current_language=initial_language,
-            scenario=selected.scenario,
-        )
-        logger = configure_logging()
-        call_start_monotonic = asyncio.get_running_loop().time()
         logs_directory = (
             Path(record_dir)
             if record_dir is not None
             else Path(__file__).resolve().parents[1] / "logs"
         )
+        context = ConversationContext(
+            # Unique per call even when a room name is reused (console mode's "console-room").
+            conversation_id=claim_conversation_id(
+                logs_directory, job_ctx.room.name or participant.identity
+            ),
+            current_language=initial_language,
+            scenario=selected.scenario,
+        )
+        logger = configure_logging()
+        call_start_monotonic = asyncio.get_running_loop().time()
         record_writer = CallRecordWriter(context, logs_directory, logger)
         log_token = set_conversation_id(context.conversation_id)
         seen_item_ids: set[str] = set()
@@ -252,11 +263,23 @@ async def run_call(
                     if record_writer is not None:
                         record_writer.schedule_turn(len(context.conversation_history) - 1)
 
-        services: dict[str, object] = {
-            "stt": stt_factory(selected),
-            "tts": tts_factory(initial_language, selected),
-            "llm": llm_factory(selected),
-        }
+        reliability = selected.reliability
+        paced = PacedSession(
+            logger,
+            spacing_seconds=reliability.connection_spacing_seconds,
+            rate_limit_retry_seconds=reliability.rate_limit_retry_seconds,
+        )
+        services["stt"] = (
+            stt_factory(selected)
+            if stt_factory is not None
+            else build_fallback_stt(selected, http_session=paced)
+        )
+        services["tts"] = (
+            tts_factory(initial_language, selected)
+            if tts_factory is not None
+            else build_fallback_tts(initial_language, selected, http_session=paced)
+        )
+        services["llm"] = llm_factory(selected)
         session = session_factory(
             stt=services["stt"],
             tts=services["tts"],
@@ -348,11 +371,69 @@ async def run_call(
                     await record_writer.finalize(end_time, duration, ended_reason)
                 except Exception:
                     logger.exception("call_record_finalize_failed")
-        if log_token is not None:
-            reset_conversation_id(log_token)
         job_ctx.room.off("participant_disconnected", on_participant_disconnected)
         if session is not None:
             await session.aclose()
+        await close_call_resources(context, services, paced, logger)
+        if log_token is not None:
+            reset_conversation_id(log_token)
+
+
+async def close_call_resources(
+    context: ConversationContext | None,
+    services: dict[str, object],
+    paced: PacedSession | None,
+    logger: logging.Logger | None,
+) -> dict[str, int]:
+    """Close the call's STT, voice and LLM, then log how many tasks and connections remain.
+
+    LiveKit's session close does not close the services it was given, so their WebSockets and
+    HTTP clients are closed here. A failure to close one is logged and the rest still close.
+    """
+    log = logger or logging.getLogger("callsathi")
+    closed = 0
+    for name, service in services.items():
+        close = getattr(service, "aclose", None)
+        if not callable(close):
+            continue
+        try:
+            await close()
+            closed += 1
+        except Exception:
+            log.exception("call_cleanup_close_failed service=%s", name)
+    if paced is not None:
+        try:
+            await paced.aclose()
+        except Exception:
+            log.exception("call_cleanup_close_failed service=connections")
+    counts = {
+        "services_closed": closed,
+        "tasks_remaining": len(pending_call_tasks(context)) if context is not None else 0,
+        "connections_remaining": paced.open_connections() if paced is not None else 0,
+        "connections_opened": paced.connections_opened if paced is not None else 0,
+    }
+    log.info(
+        "call_cleanup services_closed=%d tasks_remaining=%d connections_remaining=%d "
+        "connections_opened=%d",
+        counts["services_closed"],
+        counts["tasks_remaining"],
+        counts["connections_remaining"],
+        counts["connections_opened"],
+    )
+    return counts
+
+
+def pending_call_tasks(context: ConversationContext) -> list[asyncio.Task[object]]:
+    """Every background task this call started that has not finished."""
+    runtime = context.runtime_state()
+    tasks = [
+        *runtime.audit_tasks,
+        *runtime.recording_tasks,
+        runtime.silence_task,
+        runtime.service_failure_task,
+        runtime.stt_rotation_task,
+    ]
+    return [task for task in tasks if task is not None and not task.done()]
 
 
 def create_server() -> AgentServer:

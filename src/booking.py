@@ -3,6 +3,8 @@
 import re
 import secrets
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -48,13 +50,27 @@ class Booking:
     slot: BookingSlot
 
 
-def _connect(database_path: Path | str) -> sqlite3.Connection:
-    """Open an independently managed SQLite connection with foreign keys enabled."""
-    connection = sqlite3.connect(str(database_path), timeout=30, isolation_level=None)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA busy_timeout = 30000")
-    return connection
+BUSY_TIMEOUT_MS = 30000
+
+
+@contextmanager
+def _connect(database_path: Path | str) -> Iterator[sqlite3.Connection]:
+    """Open one SQLite connection for a single operation and always close it.
+
+    sqlite3's own `with connection:` only commits or rolls back; it never closes, so every
+    lookup used to leave a connection open. Several calls share this database file, so each
+    waits up to 30 s for another call's write (busy timeout) instead of failing at once.
+    """
+    connection = sqlite3.connect(
+        str(database_path), timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None
+    )
+    try:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+        yield connection
+    finally:
+        connection.close()
 
 
 def initialize_database(database_path: Path | str) -> None:
@@ -62,6 +78,9 @@ def initialize_database(database_path: Path | str) -> None:
     target = Path(database_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with _connect(target) as connection:
+        # WAL lets calls read slots while another call writes a booking. The setting is stored
+        # in the database file, so this only changes something the first time.
+        connection.execute("PRAGMA journal_mode = WAL")
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS slots (
@@ -85,7 +104,12 @@ def initialize_database(database_path: Path | str) -> None:
             row["name"] for row in connection.execute("PRAGMA table_info(bookings)").fetchall()
         }
         if "escalation_reason" not in booking_columns:
-            connection.execute("ALTER TABLE bookings ADD COLUMN escalation_reason TEXT")
+            try:
+                connection.execute("ALTER TABLE bookings ADD COLUMN escalation_reason TEXT")
+            except sqlite3.OperationalError as exc:
+                # Another call upgraded the same old database a moment earlier.
+                if "duplicate column name" not in str(exc):
+                    raise
 
 
 def seed_weekday_slots(

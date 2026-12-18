@@ -64,6 +64,12 @@ class FallbackLLM(llm.FallbackAdapter):
         """Short name of the model that served the most recent reply (the primary before any)."""
         return _served_name(self.metrics_metadata, self.named_models)
 
+    async def aclose(self) -> None:
+        """Close the wrapper, then each model (LiveKit's wrapper leaves their HTTP clients open)."""
+        await super().aclose()
+        for model in self.models:
+            await model.aclose()
+
 
 class FallbackVoice(tts.FallbackAdapter):
     """TTS FallbackAdapter that keeps each voice so a language switch can reach all of them."""
@@ -82,6 +88,12 @@ class FallbackVoice(tts.FallbackAdapter):
         """Short name of the voice that spoke most recently (the primary before any speech)."""
         return _served_name(self.metrics_metadata, self.named_voices)
 
+    async def aclose(self) -> None:
+        """Close the wrapper, then each voice and its pooled WebSocket."""
+        await super().aclose()
+        for voice in self.voices:
+            await voice.aclose()
+
 
 class FallbackTranscriber(stt.FallbackAdapter):
     """STT FallbackAdapter that remembers a short name for each recognizer inside it."""
@@ -99,6 +111,12 @@ class FallbackTranscriber(stt.FallbackAdapter):
     def served_provider(self) -> str:
         """Short name of the recognizer that transcribed most recently."""
         return _served_name(self.metrics_metadata, self.named_engines)
+
+    async def aclose(self) -> None:
+        """Close the wrapper, then each recognizer and any stream it still has open."""
+        await super().aclose()
+        for engine in self.engines:
+            await engine.aclose()
 
 
 def build_backup_llm(scenario: ScenarioConfig, api_key: str) -> llm.LLM:
@@ -144,22 +162,29 @@ def build_fallback_llm(
 
 
 def build_fallback_tts(
-    language: str, scenario: ScenarioConfig | None = None, *, primary: tts.TTS | None = None
+    language: str,
+    scenario: ScenarioConfig | None = None,
+    *,
+    primary: tts.TTS | None = None,
+    http_session: object | None = None,
 ) -> FallbackVoice:
     """Wrap the Sarvam voice for language. There is no backup voice; the apology files are it."""
     selected = scenario or load_scenario()
-    voice = primary or build_tts(language, selected)
+    voice = primary or build_tts(language, selected, http_session=http_session)
     return FallbackVoice(
         [("sarvam", voice)], max_retry_per_tts=selected.reliability.retries_per_provider
     )
 
 
 def build_fallback_stt(
-    scenario: ScenarioConfig | None = None, *, primary: stt.STT | None = None
+    scenario: ScenarioConfig | None = None,
+    *,
+    primary: stt.STT | None = None,
+    http_session: object | None = None,
 ) -> FallbackTranscriber:
     """Wrap Sarvam speech to text with the YAML timeout. There is no backup recognizer."""
     selected = scenario or load_scenario()
-    engine = primary or build_stt(selected)
+    engine = primary or build_stt(selected, http_session=http_session)
     return FallbackTranscriber(
         [("sarvam", engine)],
         attempt_timeout=selected.reliability.timeouts.stt,

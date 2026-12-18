@@ -288,6 +288,8 @@ class ReliabilityConfig(StrictModel):
     apology: LocalizedLine
     apology_audio: ApologyAudio
     stt_rotation_quiet_wait_seconds: float = Field(gt=0)
+    connection_spacing_seconds: float = Field(ge=0, le=2)
+    rate_limit_retry_seconds: float = Field(ge=0, le=3)
 
 
 class ScenarioLimits(StrictModel):

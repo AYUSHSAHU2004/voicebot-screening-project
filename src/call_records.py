@@ -204,6 +204,29 @@ def safe_conversation_name(conversation_id: str) -> str:
     return safe or "conversation"
 
 
+def claim_conversation_id(log_dir: Path | str, conversation_id: str) -> str:
+    """Return an id whose record files no earlier or concurrent call in log_dir uses.
+
+    The id is the room name, and some rooms are reused: console mode names every call's room
+    "console-room". Without this, later calls would append to the same JSONL and overwrite the
+    same JSON. The name is claimed by creating its empty JSONL exclusively, so two calls can
+    never claim the same one; later calls get "<room>-2", "<room>-3" and so on.
+    """
+    directory = Path(log_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    number = 1
+    while True:
+        candidate = conversation_id if number == 1 else f"{conversation_id}-{number}"
+        stem = safe_conversation_name(candidate)
+        if not (directory / f"{stem}.json").exists():
+            try:
+                with (directory / f"{stem}.jsonl").open("x", encoding="utf-8"):
+                    return candidate
+            except FileExistsError:
+                pass
+        number += 1
+
+
 class CallRecordWriter:
     """Write one call's masked turn lines and final summary without blocking audio."""
 

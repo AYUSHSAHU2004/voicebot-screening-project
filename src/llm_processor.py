@@ -673,7 +673,10 @@ class PresaleAgent(Agent):
         ):
             return "Only check the calendar date the caller explicitly confirmed."
         try:
-            slots = get_available_slots(self.booking_db_path, selected_date, limit=3)
+            # In a worker thread: a busy database must not freeze this call's audio loop.
+            slots = await asyncio.to_thread(
+                get_available_slots, self.booking_db_path, selected_date, limit=3
+            )
         except (sqlite3.Error, OSError):
             return self._booking_database_error()
         except ValueError:
@@ -736,7 +739,8 @@ class PresaleAgent(Agent):
                     context.current_language
                 ]
         try:
-            booking = create_booking(
+            booking = await asyncio.to_thread(
+                create_booking,
                 self.booking_db_path,
                 slot_id,
                 confirmed=True,

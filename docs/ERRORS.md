@@ -63,3 +63,11 @@ the offline tests in `tests/test_backup_providers.py`.
 | --- | --- | --- |
 | Sarvam ends the transcription session at 30 minutes (close code 1008) and the plugin does not reconnect | Talk for 30 minutes. To test sooner, set `STT_ROTATE_MINUTES=2` in `.env`. | Nothing. Every `STT_ROTATE_MINUTES` (default 25) the call waits for a pause longer than the endpointing delay (caller not speaking, bot listening, nothing queued, no tool running), then hands over to a new agent with the same history and state, which opens a new Sarvam stream. There is no second greeting. If no pause comes within 3 minutes (`reliability.stt_rotation_quiet_wait_seconds`), it hands over when the next bot reply ends. Logged as `stt_rotation_handover` and `stt_stream_opened stream=<n>`; the record's `stt_handovers` counts them. |
 | LiveKit refuses a handover | Not reachable by hand; covered by `tests/test_stt_rotation.py`. | Nothing. `stt_rotation_handover_failed` is logged and the next quiet moment tries again. |
+
+## Calls running together (Phase 29)
+
+| Failure | How to trigger it | What the caller hears |
+| --- | --- | --- |
+| Sarvam refuses a new connection for rate limits (HTTP 429), for example several calls starting together | Start several calls at once with `python -m scripts.open_test_calls 5`. Offline: `pytest tests/test_concurrent_calls.py -k rate_limit`. | Nothing, or a pause of about 2 s. Each new Sarvam socket already waits a random 0 to 0.8 s; a 429 is logged as `sarvam_connection_rate_limited` and tried once more after 2 s. A second refusal is a Phase 27 failure: the apology. |
+| The booking database is busy with another call's booking | Several calls booking at once. Offline: `pytest tests/test_concurrent_calls.py -k booking`. | Nothing. WAL lets calls read slots while another writes, a write waits up to 30 s for another, and the wait runs off the call's audio loop. Two callers taking the same slot: the second is told it is taken (Phase 16). |
+| Something from a call is still open after it ends | Not reachable by hand. | Nothing. `call_cleanup` logs `tasks_remaining` and `connections_remaining`; both should be 0. |

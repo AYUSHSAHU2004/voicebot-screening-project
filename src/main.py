@@ -6,6 +6,7 @@ import sys
 from config.scenario import load_scenario
 from config.settings import load_settings
 from src.livekit_manager import run_agent
+from src.logging_setup import configure_logging
 
 
 def main() -> None:
@@ -20,6 +21,9 @@ def main() -> None:
         os.environ["BACKUP_LLM_API_KEY"] = settings.backup_llm_api_key.get_secret_value()
     os.environ["START_LANGUAGE"] = settings.start_language
     os.environ["STT_ROTATE_MINUTES"] = str(settings.stt_rotate_minutes)
+    # Once, before any call: on Windows LiveKit runs calls as threads of this one process, and
+    # two calls setting the shared logger up at the same moment could add its handler twice.
+    configure_logging()
     mode = sys.argv[1] if len(sys.argv) > 1 else "console"
     if mode not in {"console", "dev", "start"}:
         raise SystemExit("Usage: python -m src.main [console|dev|start]")

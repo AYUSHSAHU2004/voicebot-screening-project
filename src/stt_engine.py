@@ -3,6 +3,7 @@
 import logging
 import re
 import unicodedata
+from typing import Any
 
 from livekit import rtc
 from livekit.agents import stt
@@ -48,8 +49,13 @@ def is_unclear_transcript(text: str, filler_words: LocalizedPhrases) -> bool:
     return all(token in fillers for token in tokens)
 
 
-def build_stt(scenario: ScenarioConfig | None = None) -> sarvam.STTRealtime:
-    """Create the fast Sarvam realtime recognizer with automatic language identification."""
+def build_stt(
+    scenario: ScenarioConfig | None = None, *, http_session: Any | None = None
+) -> sarvam.STTRealtime:
+    """Create the fast Sarvam realtime recognizer with automatic language identification.
+
+    http_session, when given, is what the plugin opens its WebSockets with (a PacedSession).
+    """
     selected = scenario or load_scenario()
     return sarvam.STTRealtime(
         model="saaras:v4",
@@ -59,6 +65,7 @@ def build_stt(scenario: ScenarioConfig | None = None) -> sarvam.STTRealtime:
         keyterms=[selected.product],
         vad_sot_threshold=selected.noise_handling.vad_sot_threshold,
         vad_min_speech_ms=selected.noise_handling.vad_min_speech_ms,
+        **({"http_session": http_session} if http_session is not None else {}),
     )
 
 

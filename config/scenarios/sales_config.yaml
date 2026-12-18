@@ -161,3 +161,8 @@ reliability:
   # agent (and a new stream) every STT_ROTATE_MINUTES (.env, default 25) at a quiet moment. If
   # none comes within this many seconds, it hands over at the end of the next bot reply.
   stt_rotation_quiet_wait_seconds: 180
+  # Phase 29. Each new Sarvam WebSocket waits a random 0 to this many seconds, so calls that start
+  # together do not connect in the same instant. A 429 refusal is retried once after
+  # rate_limit_retry_seconds plus another random wait. Both must fit in the 5 s speech timeout.
+  connection_spacing_seconds: 0.8
+  rate_limit_retry_seconds: 2.0

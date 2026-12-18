@@ -1,0 +1,122 @@
+[
+  {
+    "file": "caller_en_01.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "We run a dental clinic. What can CallSathi do for us?"
+  },
+  {
+    "file": "caller_en_02.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Can it book appointments in Google Calendar?"
+  },
+  {
+    "file": "caller_en_03.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Can it reschedule an appointment when a patient asks?"
+  },
+  {
+    "file": "caller_en_04.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Can CallSathi cancel a booking when a patient calls?"
+  },
+  {
+    "file": "caller_en_05.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Can it answer common questions about our opening hours?"
+  },
+  {
+    "file": "caller_en_06.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Our front desk gets many reminder calls. Can CallSathi help?"
+  },
+  {
+    "file": "caller_en_07.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Does it support both English and Hindi?"
+  },
+  {
+    "file": "caller_en_08.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "What information should I share before a demo?"
+  },
+  {
+    "file": "caller_en_09.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "Can it help our receptionist manage appointment calls?"
+  },
+  {
+    "file": "caller_en_10.wav",
+    "language": "en",
+    "voice": "sunny_en_social",
+    "text": "How much does it cost?"
+  },
+  {
+    "file": "caller_hi_01.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "हमारा एक dental clinic है। CallSathi हमारी कैसे मदद कर सकती है?"
+  },
+  {
+    "file": "caller_hi_02.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "क्या CallSathi Google Calendar में appointments book कर सकती है?"
+  },
+  {
+    "file": "caller_hi_03.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "अगर patient समय बदलना चाहे, तो क्या appointment reschedule हो सकती है?"
+  },
+  {
+    "file": "caller_hi_04.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "क्या caller के कहने पर appointment cancel की जा सकती है?"
+  },
+  {
+    "file": "caller_hi_05.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "क्या यह हमारे clinic के opening hours के बारे में common questions का जवाब दे सकती है?"
+  },
+  {
+    "file": "caller_hi_06.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "हमारे staff का काफ़ी समय reminders में जाता है। क्या CallSathi इसमें मदद कर सकती है?"
+  },
+  {
+    "file": "caller_hi_07.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "क्या हम demo English और Hindi दोनों में कर सकते हैं?"
+  },
+  {
+    "file": "caller_hi_08.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "क्या CallSathi Google Calendar के साथ काम करती है?"
+  },
+  {
+    "file": "caller_hi_09.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "अगर receptionist दूसरी call पर हों, तो क्या appointment questions संभाले जा सकते हैं?"
+  },
+  {
+    "file": "caller_hi_10.wav",
+    "language": "hi",
+    "voice": "shubh_hi_customer",
+    "text": "इसकी कीमत कितनी है?"
+  }
+]

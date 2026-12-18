@@ -225,7 +225,7 @@ def test_a_filter_that_cannot_load_does_not_stop_the_call(
 def test_the_yaml_speech_settings_reach_the_transcriber(
     scenario_name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """build_stt passes vad_sot_threshold and vad_min_speech_ms on to Sarvam's connection URL."""
+    """build_stt passes the YAML VAD settings on to Sarvam's connection URL."""
     monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
     scenario = load_scenario(scenario_name)
     noise = scenario.noise_handling
@@ -236,31 +236,52 @@ def test_the_yaml_speech_settings_reach_the_transcriber(
     assert transcriber._opts.endpointing == "vad"  # the settings only apply with vad endpointing
     assert transcriber._opts.vad_sot_threshold == noise.vad_sot_threshold
     assert transcriber._opts.vad_min_speech_ms == noise.vad_min_speech_ms
+    assert transcriber._opts.vad_min_silence_ms == noise.vad_min_silence_ms
     url = _build_realtime_ws_url(transcriber._opts.base_url, transcriber._opts)
     assert f"threshold={noise.vad_sot_threshold}" in url
     assert f"min_speech_duration_ms={noise.vad_min_speech_ms}" in url
+    if noise.vad_min_silence_ms is None:
+        assert "silence_duration_ms=" not in url
+    else:
+        assert f"silence_duration_ms={noise.vad_min_silence_ms}" in url
 
 
 def test_changed_yaml_values_reach_the_transcriber(monkeypatch: pytest.MonkeyPatch) -> None:
     """Other values in the config give other values on the wire, so nothing is hard-coded."""
     monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
 
-    transcriber = build_stt(_with_noise(SCENARIO, vad_sot_threshold=0.8, vad_min_speech_ms=400))
+    transcriber = build_stt(
+        _with_noise(
+            SCENARIO,
+            vad_sot_threshold=0.8,
+            vad_min_speech_ms=400,
+            vad_min_silence_ms=400,
+        )
+    )
 
     url = _build_realtime_ws_url(transcriber._opts.base_url, transcriber._opts)
     assert "threshold=0.8" in url
     assert "min_speech_duration_ms=400" in url
+    assert "silence_duration_ms=400" in url
 
 
 def test_null_speech_settings_leave_sarvams_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """A null value in the YAML sends nothing, so Sarvam uses its own defaults."""
     monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
 
-    transcriber = build_stt(_with_noise(SCENARIO, vad_sot_threshold=None, vad_min_speech_ms=None))
+    transcriber = build_stt(
+        _with_noise(
+            SCENARIO,
+            vad_sot_threshold=None,
+            vad_min_speech_ms=None,
+            vad_min_silence_ms=None,
+        )
+    )
 
     url = _build_realtime_ws_url(transcriber._opts.base_url, transcriber._opts)
     assert "threshold=" not in url
     assert "min_speech_duration_ms=" not in url
+    assert "silence_duration_ms=" not in url
 
 
 @pytest.mark.parametrize(
@@ -269,6 +290,7 @@ def test_null_speech_settings_leave_sarvams_defaults(monkeypatch: pytest.MonkeyP
         ("vad_sot_threshold", 1.5),
         ("vad_sot_threshold", -0.1),
         ("vad_min_speech_ms", -1),
+        ("vad_min_silence_ms", 399),
         ("noise_suppression_level", 101),
     ],
 )

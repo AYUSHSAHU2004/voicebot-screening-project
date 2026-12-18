@@ -26,4 +26,5 @@ def test_build_stt_uses_auto_language_and_sarvam_realtime_settings(monkeypatch) 
         "keyterms": [scenario.product],
         "vad_sot_threshold": scenario.noise_handling.vad_sot_threshold,
         "vad_min_speech_ms": scenario.noise_handling.vad_min_speech_ms,
+        "vad_min_silence_ms": scenario.noise_handling.vad_min_silence_ms,
     }

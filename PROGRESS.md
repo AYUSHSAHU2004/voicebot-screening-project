@@ -1118,31 +1118,37 @@ Environment verification after repairing `.venv`: Python 3.12.10; pytest **622 p
 0 failed**; Ruff **passed**. No difficult-caller API run was repeated during this environment
 repair. The previous recorded judged result remains 18/25.
 
-## Phase 32: latency (2026-12-18), current-agent baseline pending
+## Phase 32: latency (2026-12-18), baseline captured; tuning stopped at step 3
 
 Built `scripts/latency_report.py` to read the latest assistant turns from `logs/*.jsonl`, pair each
 with its caller-side transcription metric, print median and inclusive p95 by stage, show the five
 slowest replies with their largest measured component, and report the share at or below 2.5 seconds.
 `tests/test_latency_report.py` covers selecting the latest turns, matching caller metrics even when
 JSONL events arrive out of order, percentile calculation and empty logs. `docs/LATENCY.md` records
-the baseline and tuning table. Verified: focused tests 2 passed; full suite 622 passed, 5 live
-skipped; Ruff check and format clean (70 files).
+the baseline and tuning table. Initial verification: focused tests 2 passed; full suite 622 passed,
+5 live skipped; Ruff check and format clean (70 files).
 
-Baseline before any Phase 32 setting change: `logs/` has no JSONL call records, so the new report
-returns no assistant turns and no current per-stage numbers. The only saved values are four earlier
-console end-to-end samples: 981, 1,191, 1,031 and 981 ms (median 1,006 ms; inclusive p95 1,167 ms;
-4/4 below 2.5 seconds). No STT, LLM or TTS stage timings were saved in that sample. Current YAML
-already has `min_delay: 0.25` and `preemptive_generation.enabled: false`; Sarvam's
-`vad_min_silence_ms` is omitted, leaving its default in effect.
+Baseline before the Phase 32 setting change is the unchanged-settings 20-turn live call recorded in
+`docs/LATENCY.md`. Its end-to-end p95 was 1,161.0 ms, and all 18 measured replies were under 2.5
+seconds. The historical console-only sample is retained separately. `min_delay` was already 0.25
+and `preemptive_generation` remains off.
 
-No setting has been changed. Collect 20 voice turns with the current agent and run the report before
-starting step 1, so the setting change has a real current-agent baseline for comparison. Dependency
-check: Phase 32 step 3 explicitly requires early-reply behavior on language changes and Gate 1
-blocks, then repeats Phase 12/19/20 checks. The deferred Phase 31 findings cover language ordering,
-the input gate and the output guard; those three paths are dependencies for step 3. Their existing
-regression tests pass in the repaired environment, but the phase's requested preemptive-generation
-discard tests are not present yet. Under the Phase 31 deferral, stop before Phase 32 tuning until
-these dependencies are explicitly cleared. No setting was changed in this run.
+Step 1 was trialed once at `vad_min_silence_ms=400`. It recorded 3 missing assistant replies, 1
+interrupted assistant turn, and 22 caller turns for 20 clips. Its diagnostic end-to-end p95 was
+1,411.5 ms, above baseline. The setting was undone, restoring the Sarvam default. Exact counts,
+per-stage values and the decision are in `docs/LATENCY.md`.
+
+Step 2 needs no change because `min_delay` is already 0.25. Step 3 is blocked by the deferred Phase
+31 findings: language-instruction ordering in `src/llm_processor.py`, the Gate 1 Google Calendar
+check in `src/scope_validator.py`, and the possible-match threshold/note in those files. The
+preemptive-generation discard tests for language changes and Gate 1 blocks are also not present.
+The earlier Phase 31 instruction says to stop if a Phase 32 step depends on those items; step 3 does.
+The trial also logged false scope redirects on normal feature questions, including Google Calendar;
+this remains open and no scope gate was changed. Steps 4–6 were not attempted. Estimated Sarvam
+spend is Rs 40.17 of Rs 50.
+
+After restoring the provider default, the full suite passed: **625 passed, 5 skipped, 0 failed**.
+Ruff passed (`.venv\Scripts\python.exe -m ruff check .`).
 
 ## Deferred manual checks
 

@@ -259,6 +259,7 @@ class NoiseHandlingConfig(StrictModel):
     noise_suppression_level: int = Field(ge=0, le=100)
     vad_sot_threshold: float | None = Field(default=None, ge=0, le=1)
     vad_min_speech_ms: int | None = Field(default=None, ge=0)
+    vad_min_silence_ms: int | None = Field(default=None, ge=400)
 
 
 class ServiceTimeouts(StrictModel):

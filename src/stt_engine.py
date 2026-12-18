@@ -65,6 +65,7 @@ def build_stt(
         keyterms=[selected.product],
         vad_sot_threshold=selected.noise_handling.vad_sot_threshold,
         vad_min_speech_ms=selected.noise_handling.vad_min_speech_ms,
+        vad_min_silence_ms=selected.noise_handling.vad_min_silence_ms,
         **({"http_session": http_session} if http_session is not None else {}),
     )
 

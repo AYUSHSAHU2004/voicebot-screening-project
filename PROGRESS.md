@@ -1066,6 +1066,54 @@ Verified: Ruff check and format clean; pytest 557 passed, 3 live skipped. Dictio
 used in synthesis; English pace measured at 153.7 words a minute.
 Not verified: the listening test (the phase's Done when).
 
+## Phase 31: tone (2026-12-18), NOT FINISHED: stopped on three bugs in earlier phases' code
+
+Built:
+- `tests/data/difficult_callers.yaml`: 25 lines, five each of angry, sarcastic, impatient, confused
+  and rude; 13 English, 6 Hindi, 6 Roman Hindi. Five follow a mistake by the bot (an earlier
+  exchange where it asks again for something the caller gave), e.g. "I already told you that".
+- `scripts/difficult_callers.py [--judge]`: runs each line in a fresh call through the full agent
+  (PresaleAgent in a text-only AgentSession with the call's LLM, so the scope gate, escalation,
+  output guardrail and hold phrase all run). Mid-call, so the one-time "English or Hindi?" question
+  is marked as asked. Writes `scratch/output/tone_review.csv`: the 25 replies with where each came
+  from, then all 108 fixed lines the presale bot can say (54 English, 54 Hindi), with empty
+  "respectful? (yes/no)" and note columns for two raters, a judge column and yes/no counts.
+- Judge (live tests and `--judge`): Gemini (the YAML's backup model) at temperature 0, five checks
+  per reply (respectful, no sarcasm, no blame, accepts the problem, still helpful) and three per
+  fixed line. Only its last "VERDICT:" line counts. Sarvam's sarvam-105b-conversations was tried
+  first and reported a "sir" that was not in the line; on eight cases with a known answer Gemini
+  got 5 and made nothing up, sarvam-105b got 2, glm5.2 is withdrawn (404).
+- `tests/test_difficult_callers.py`: 26 offline tests plus 2 `live` (all 25 replies; all fixed lines).
+- Prompt (now 1,494 of the 1,500-token limit): no sir/madam or guessed gender, plural verbs for the
+  caller in Hindi; acknowledge the exact upset first; sarcasm is annoyance, never praise; after
+  the bot's own mistake say sorry and use the answer; answer only in the call's language. To make
+  room: the third example pair and two sentences that repeat the lead tool's description.
+- Fixed lines: the abuse warning (all three scenarios) and "slot not offered" reworded; both
+  judges called them lecturing.
+
+Results (judged pass 5 of 5): 18 of 25 replies pass. Angry, sarcastic and impatient lines now
+acknowledge the caller; the baseline had "sir", thanks for sarcasm, and "I'm sorry you're feeling
+this way". Remaining failures: 6 English lines answered in Hindi, and one Hindi reply still uses
+feminine verbs for the caller.
+
+Blocked on code from earlier phases (not changed; waiting for a decision):
+1. Phases 9/15: the per-request instruction ("Reply only in English.", lead and booking notes) is
+   added with created_at=0, so it sits before the system prompt, far from the caller's words.
+   English calls get Hindi replies in up to 6 of 13 English lines. Its Hindi text also says only
+   "feminine verbs when speaking about yourself", nothing about the caller.
+2. Phase 20: the output guardrail blocks "Got it, CallSathi works with Google Calendar." as an
+   unapproved integration (the same sentence without "Got it," passes).
+3. Phase 19: loose "possible" input matches on upset callers ("I already told you that" as
+   manipulation, "another robot" as competitors) add a note quoting a trigger phrase the caller never
+   said, pushing replies toward a sales-team redirect.
+
+Scope re-check after the prompt change: offline scope, guardrail and escalation tests pass. Live
+unlisted-features test: 3/3 with the old prompt, 2/3 after removing the section 7 sentence on
+unlisted details, 3/3 with it restored. The live clinic-scenario test fails with the old prompt too
+(2/2): it sends no tools, so a turn where the model calls save_lead_details comes back empty.
+
+Verified: Ruff clean; pytest 585 passed, 5 live skipped.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the

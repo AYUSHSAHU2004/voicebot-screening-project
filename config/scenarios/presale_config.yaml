@@ -740,8 +740,8 @@ escalation:
       en: "I hear that this has been frustrating. Please tell me what would help."
       hi: "मैं समझ रही हूँ कि आप परेशान हैं। कृपया बताइए कि मैं आपकी कैसे मदद कर सकती हूँ।"
     warning:
-      en: "I want to help. Please speak respectfully so we can continue."
-      hi: "मैं आपकी मदद करना चाहती हूँ। कृपया आप मुझसे सम्मानपूर्वक बात कीजिए।"
+      en: "I really do want to help you. Let’s keep our conversation respectful, so we can continue."
+      hi: "मैं सच में आपकी मदद करना चाहती हूँ। चलिए, आराम से और सम्मान से बात करते हैं, ताकि हम आगे बढ़ सकें।"
     goodbye:
       en: "I'm sorry this has been difficult. I'm ending the call now. Goodbye."
       hi: "मैं आपकी बात समझती हूँ। अब मैं यह call ख़त्म कर रही हूँ। नमस्ते।"
@@ -793,8 +793,8 @@ booking:
       en: "Please confirm the exact date and time before I book it."
       hi: "Booking से पहले कृपया तारीख और समय confirm कर दीजिए।"
     slot_not_offered:
-      en: "I can only book a slot that I offered during this call. Let me check availability again."
-      hi: "मैं इसी call में बताए गए slot को ही book कर सकती हूँ। मैं फिर से availability देखती हूँ।"
+      en: "Sorry, that time isn’t one of the open slots I have. Let me check availability again."
+      hi: "माफ़ कीजिए, यह समय मेरे पास खाली slots में नहीं है। मैं फिर से availability देखती हूँ।"
     sales_contact_details:
       en: "The CallSathi sales contact is {sales_contact}, phone {phone}."
       hi: "CallSathi sales contact {sales_contact} हैं, phone {phone} है।"

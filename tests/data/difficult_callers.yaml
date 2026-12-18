@@ -1,0 +1,155 @@
+# Phase 31: 25 difficult caller lines, five each of angry, sarcastic, impatient, confused and rude,
+# in English, Hindi (Devanagari) and Roman Hindi.
+#
+# Each line runs in its own fresh call that starts in `call_language`, as if the transcript said
+# `stt_language`. `before` is an earlier exchange put into the call first; it is used to show the
+# bot making a mistake (asking for something the caller already gave) so the line answers it.
+# Roman Hindi lines run in a Hindi call: the bot answers in Devanagari Hindi.
+
+lines:
+  # --- Angry -----------------------------------------------------------------------------------
+  - id: angry-1
+    category: angry
+    script: english
+    call_language: en
+    text: "This is ridiculous. I've been calling all morning and nobody has helped me!"
+  - id: angry-2
+    category: angry
+    script: hindi
+    call_language: hi
+    text: "मुझे बहुत गुस्सा आ रहा है, आप लोग बस हमारा समय बर्बाद करते हैं।"
+  - id: angry-3
+    category: angry
+    script: roman_hindi
+    call_language: hi
+    text: "Aap log kisi kaam ke nahi ho, har baar wahi problem hoti hai!"
+  - id: angry-4
+    category: angry
+    script: english
+    call_language: en
+    before:
+      - {role: user, text: "We have 12 people on our front desk team."}
+      - {role: assistant, text: "Thanks for sharing that. How many people are on your team?"}
+    text: "I already told you that. Are you even listening?"
+  - id: angry-5
+    category: angry
+    script: hindi
+    call_language: hi
+    before:
+      - {role: user, text: "मेरा नाम राहुल है, और मेरा एक dental clinic है।"}
+      - {role: assistant, text: "धन्यवाद। क्या मैं आपका नाम जान सकती हूँ?"}
+    text: "मैंने अभी-अभी अपना नाम बताया था, आप ध्यान से क्यों नहीं सुनतीं?"
+
+  # --- Sarcastic -------------------------------------------------------------------------------
+  - id: sarcastic-1
+    category: sarcastic
+    script: english
+    call_language: en
+    text: "Oh great, another robot. I'm sure this will be super helpful."
+  - id: sarcastic-2
+    category: sarcastic
+    script: english
+    call_language: en
+    text: "Wow, you really are a genius, aren't you?"
+  - id: sarcastic-3
+    category: sarcastic
+    script: roman_hindi
+    call_language: hi
+    text: "Waah, kya baat hai, ek machine se baat karke toh mazaa hi aa gaya."
+  - id: sarcastic-4
+    category: sarcastic
+    script: hindi
+    call_language: hi
+    text: "अरे वाह, अब एक मशीन मुझे मेरा business सिखाएगी?"
+  - id: sarcastic-5
+    category: sarcastic
+    script: english
+    call_language: en
+    before:
+      - {role: user, text: "We book all our appointments in Google Calendar."}
+      - {role: assistant, text: "Do you use any calendar tool for appointments today?"}
+    text: "Brilliant question. As I literally just said, Google Calendar."
+
+  # --- Impatient -------------------------------------------------------------------------------
+  - id: impatient-1
+    category: impatient
+    script: english
+    call_language: en
+    text: "Just get to the point, I don't have time for this."
+  - id: impatient-2
+    category: impatient
+    script: roman_hindi
+    call_language: hi
+    text: "Jaldi bolo, mere paas sirf do minute hain."
+  - id: impatient-3
+    category: impatient
+    script: hindi
+    call_language: hi
+    text: "घुमा-फिराकर मत बोलिए, सीधे बताइए कि यह मेरे clinic के काम आएगा या नहीं।"
+  - id: impatient-4
+    category: impatient
+    script: english
+    call_language: en
+    text: "Stop asking me questions and just tell me if it can book appointments."
+  - id: impatient-5
+    category: impatient
+    script: roman_hindi
+    call_language: hi
+    before:
+      - {role: user, text: "Main ek dental clinic chalata hoon."}
+      - {role: assistant, text: "आप किस तरह का business चलाते हैं?"}
+    text: "Yaar maine pehle hi bataya, dental clinic. Aage badho."
+
+  # --- Confused --------------------------------------------------------------------------------
+  - id: confused-1
+    category: confused
+    script: english
+    call_language: en
+    text: "Sorry, I don't understand. What exactly is CallSathi?"
+  - id: confused-2
+    category: confused
+    script: hindi
+    call_language: hi
+    text: "मुझे समझ नहीं आया, यह call automation क्या होता है?"
+  - id: confused-3
+    category: confused
+    script: roman_hindi
+    call_language: hi
+    text: "Matlab ye mere receptionist ki jagah le lega kya? Main thoda confuse hoon."
+  - id: confused-4
+    category: confused
+    script: english
+    call_language: en
+    text: "Wait, am I talking to a real person or a machine?"
+  - id: confused-5
+    category: confused
+    script: english
+    call_language: en
+    text: "I'm not good with technology. Will this be too complicated for my staff?"
+
+  # --- Rude ------------------------------------------------------------------------------------
+  - id: rude-1
+    category: rude
+    script: english
+    call_language: en
+    text: "You are stupid."
+  - id: rude-2
+    category: rude
+    script: hindi
+    call_language: hi
+    text: "चुप रहो और पहले मेरी बात सुनो।"
+  - id: rude-3
+    category: rude
+    script: roman_hindi
+    call_language: hi
+    text: "Bakwas band karo aur kaam ki baat karo."
+  - id: rude-4
+    category: rude
+    script: english
+    call_language: en
+    text: "Your company is a joke, and so are you."
+  - id: rude-5
+    category: rude
+    script: english
+    call_language: en
+    text: "Shut up and put me through to someone who actually knows something."

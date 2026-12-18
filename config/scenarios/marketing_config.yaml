@@ -86,8 +86,8 @@ escalation:
       en: "I hear that this has been frustrating. Please tell me what would help."
       hi: "मैं समझ रही हूँ कि आप परेशान हैं। कृपया बताइए कि मैं आपकी कैसे मदद कर सकती हूँ।"
     warning:
-      en: "I want to help. Please speak respectfully so we can continue."
-      hi: "मैं आपकी मदद करना चाहती हूँ। कृपया आप मुझसे सम्मानपूर्वक बात कीजिए।"
+      en: "I really do want to help you. Let’s keep our conversation respectful, so we can continue."
+      hi: "मैं सच में आपकी मदद करना चाहती हूँ। चलिए, आराम से और सम्मान से बात करते हैं, ताकि हम आगे बढ़ सकें।"
     goodbye:
       en: "I'm sorry this has been difficult. I'm ending the call now. Goodbye."
       hi: "मैं आपकी बात समझती हूँ। अब मैं यह call ख़त्म कर रही हूँ। नमस्ते।"

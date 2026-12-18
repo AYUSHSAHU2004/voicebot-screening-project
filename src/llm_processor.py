@@ -1124,7 +1124,8 @@ class PresaleAgent(Agent):
             return (
                 "Reply only in Hindi written in Devanagari. Keep common business words such as "
                 "calendar, demo, and team in English. Always address the caller respectfully as "
-                "aap (आप), and use feminine verbs when speaking about yourself."
+                "aap (आप), use feminine verbs only about yourself, and use plural verbs such as "
+                "बताइए or बताएँगे for the caller."
             )
         if language == "en":
             return "Reply only in English."
@@ -1164,11 +1165,9 @@ class PresaleAgent(Agent):
             )
             runtime.pending_question_after_language = None
         request_chat_ctx = chat_ctx.copy()
-        request_chat_ctx.add_message(
-            role="system",
-            content=instruction,
-            created_at=0,
-        )
+        # Appended last, right after the caller's words, so the reply language is what the model
+        # reads last (created_at=0 put it before the system prompt and its Hindi facts).
+        request_chat_ctx.add_message(role="system", content=instruction)
         return self._with_hold_phrase(
             self._guard_output_stream(
                 self._chat_stream(

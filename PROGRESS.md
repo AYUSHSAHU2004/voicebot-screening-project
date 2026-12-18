@@ -1066,7 +1066,7 @@ Verified: Ruff check and format clean; pytest 557 passed, 3 live skipped. Dictio
 used in synthesis; English pace measured at 153.7 words a minute.
 Not verified: the listening test (the phase's Done when).
 
-## Phase 31: tone (2026-12-18), implementation fixes done; ratings pending
+## Phase 31: tone — DEFERRED (not done)
 
 Built:
 - `tests/data/difficult_callers.yaml`: 25 lines, five each of angry, sarcastic, impatient, confused
@@ -1091,35 +1091,58 @@ Built:
 - Fixed lines: the abuse warning (all three scenarios) and "slot not offered" reworded; both
   judges called them lecturing.
 
-Earlier judged baseline: 18 of 25 replies passed five judge checks each. The baseline included an
-English call answered in Hindi, a sarcastic remark treated as praise, and the dismissive line
-“I'm sorry you're feeling this way.” This is a historical judged result, not a score for the latest
-run.
+**Status:** DEFERRED (not done). Finish before Phase 45.
 
-Fixed the three blockers found during the tone review:
-1. The per-request language instruction is now appended after the caller's latest words. Hindi
-   replies also explicitly use plural/polite forms for the caller. Regression:
-   `test_turn_instruction_comes_after_the_callers_latest_words` and
-   `test_hindi_turn_instruction_says_how_to_address_the_caller` in `tests/test_llm.py`.
-2. The Phase 20 integration checker allows conversational words around the approved Google Calendar
-   fact, including “Got it” and “so that fits well,” while still blocking unknown integrations.
-   Regression: `test_approved_google_calendar_allows_ordinary_context` in
-   `tests/test_output_guardrail.py`.
-3. Phase 19 partial matching ignores generic Hindi words and requires meaningful overlap. It records
-   only matching words the caller actually said. Regressions:
-   `test_upset_or_ordinary_phrases_do_not_match_scope_topics` and
-   `test_possible_match_quotes_only_words_the_caller_actually_used` in
-   `tests/test_scope_validator.py`.
+**Current judged result:** 18 of 25 difficult-caller replies pass. The most recent 25-reply run is
+saved in `scratch/output/tone_review.csv` but remains unjudged; do not treat it as a new score.
+Two independent ratings of all 25 replies and review of the fixed lines are still required.
 
-Re-ran the 25 difficult callers against the updated agent. The unjudged replies are in
-`scratch/output/tone_review.csv`; the earlier run is recorded in `scratch/output/tone_run_baseline.log`.
-The latest run is not comparable to the 18/25 baseline score because it has not been judged. The
-Phase 19/20/34 scope and output-guard tests pass (57 passed), and the full offline suite passes
-(595 passed, 5 live skipped). Ruff check and formatting pass (68 files).
+**Deferred items from the tone review:**
+1. Language ordering: `src/llm_processor.py` appends the current language instruction after the
+   caller's latest message (around line 1170). Regression tests exist in `tests/test_llm.py`. The
+   repaired-environment full-suite run below exercised them and they passed; caller tone ratings
+   remain outstanding.
+2. Google Calendar output guard: `src/scope_validator.py` (around line 700) has prior changes that
+   allow ordinary wording around the approved Google Calendar fact while blocking unknown
+   integrations. Its regression test passed in the full-suite run below. This run made no source
+   changes to the guard.
+3. Possible-match threshold and note: `src/scope_validator.py` (around line 480) has prior changes
+   requiring meaningful overlap; the note in `src/llm_processor.py` (around line 435) uses the
+   caller's matching words. Their regression tests passed in the full-suite run below. This run
+   made no source changes to the matcher or note.
 
-Still pending for Phase 31's Done when: two independent raters must rate all 25 latest replies, and
-the fixed lines in the review sheet must be checked. Until those ratings are recorded, Phase 31 is
-not complete.
+**Reason deferred:** skipped further Phase 31 tone work to continue with Phase 32. Complete the
+ratings and revisit the tone findings before the Phase 45 demo.
+
+Environment verification after repairing `.venv`: Python 3.12.10; pytest **622 passed, 5 skipped,
+0 failed**; Ruff **passed**. No difficult-caller API run was repeated during this environment
+repair. The previous recorded judged result remains 18/25.
+
+## Phase 32: latency (2026-12-18), current-agent baseline pending
+
+Built `scripts/latency_report.py` to read the latest assistant turns from `logs/*.jsonl`, pair each
+with its caller-side transcription metric, print median and inclusive p95 by stage, show the five
+slowest replies with their largest measured component, and report the share at or below 2.5 seconds.
+`tests/test_latency_report.py` covers selecting the latest turns, matching caller metrics even when
+JSONL events arrive out of order, percentile calculation and empty logs. `docs/LATENCY.md` records
+the baseline and tuning table. Verified: focused tests 2 passed; full suite 622 passed, 5 live
+skipped; Ruff check and format clean (70 files).
+
+Baseline before any Phase 32 setting change: `logs/` has no JSONL call records, so the new report
+returns no assistant turns and no current per-stage numbers. The only saved values are four earlier
+console end-to-end samples: 981, 1,191, 1,031 and 981 ms (median 1,006 ms; inclusive p95 1,167 ms;
+4/4 below 2.5 seconds). No STT, LLM or TTS stage timings were saved in that sample. Current YAML
+already has `min_delay: 0.25` and `preemptive_generation.enabled: false`; Sarvam's
+`vad_min_silence_ms` is omitted, leaving its default in effect.
+
+No setting has been changed. Collect 20 voice turns with the current agent and run the report before
+starting step 1, so the setting change has a real current-agent baseline for comparison. Dependency
+check: Phase 32 step 3 explicitly requires early-reply behavior on language changes and Gate 1
+blocks, then repeats Phase 12/19/20 checks. The deferred Phase 31 findings cover language ordering,
+the input gate and the output guard; those three paths are dependencies for step 3. Their existing
+regression tests pass in the repaired environment, but the phase's requested preemptive-generation
+discard tests are not present yet. Under the Phase 31 deferral, stop before Phase 32 tuning until
+these dependencies are explicitly cleared. No setting was changed in this run.
 
 ## Deferred manual checks
 

@@ -1,5 +1,16 @@
 # Troubleshooting
 
+## Project virtual environment points to a missing Python
+
+- **Symptom:** `.venv\Scripts\python.exe` failed with `No Python at ...`.
+- **Cause:** `.venv\pyvenv.cfg` pointed to a removed Python 3.12.16 interpreter under the old
+  per-user uv runtime directory. No Python 3.12 runtime or `py` launcher was initially available.
+- **Fix:** Installed the official Python install manager and its latest Windows-installable Python
+  3.12 runtime, Python 3.12.10 (3.12.16 has no Windows installer). Recreated the repository
+  `.venv` with `py -3.12 -m venv .venv` and installed `requirements.txt`, including pytest and
+  Ruff. Verified `.venv\Scripts\python.exe -V` reports Python 3.12.10. The locked old venv was
+  moved to `%TEMP%\MCUBE-broken-venv` before the clean recreation.
+
 ## English calls sometimes receive Hindi replies
 
 - **Symptom:** An English caller gets a Hindi response even though the session is in English.

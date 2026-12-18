@@ -190,8 +190,9 @@ def test_language_cycle_updates_tts_prompt_and_keeps_previous_turns(monkeypatch)
             self.speaker = "simran_en_customer"
             self.updates: list[tuple[str, str]] = []
 
-        def update_options(self, *, target_language_code: str, speaker: str) -> None:
+        def update_options(self, *, target_language_code: str, speaker: str, pace: float) -> None:
             """Atomically record the new language code and paired voice."""
+            self.pace = pace  # apply_language must pass the language's pace too
             self.target_language_code = target_language_code
             self.speaker = speaker
             self.updates.append((target_language_code, speaker))

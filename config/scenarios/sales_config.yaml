@@ -17,7 +17,8 @@ languages:
   en:
     code: en-IN
     voice: placeholder_en_voice
-    pace: 1.0
+    # Phase 30: 0.9 measured 153.7 words a minute (scripts/measure_pace.py); 1.0 was 177.
+    pace: 0.9
     greeting: "Hello, welcome to YOUR_PRODUCT. How can I help you?"
     language_preference_question: "Would you prefer English or Hindi?"
   hi:
@@ -79,8 +80,8 @@ escalation:
       en: "I can share the sales team's contact or help arrange a call with our sales team. Which would you prefer?"
       hi: "मैं sales team का contact बता सकती हूँ या sales team के साथ call तय करने में मदद कर सकती हूँ। आप क्या पसंद करेंगे?"
     declined:
-      en: "Of course. We can continue with your question."
-      hi: "बिलकुल। मैं आपकी मदद जारी रख सकती हूँ।"
+      en: "Sure, no problem. Let’s continue with your question."
+      hi: "जी, बिल्कुल। चलिए, आपके सवाल पर आगे बात करते हैं।"
     calm:
       en: "I hear that this has been frustrating. Please tell me what would help."
       hi: "मैं समझ रही हूँ कि आप परेशान हैं। कृपया बताइए कि मैं आपकी कैसे मदद कर सकती हूँ।"
@@ -89,7 +90,7 @@ escalation:
       hi: "मैं आपकी मदद करना चाहती हूँ। कृपया आप मुझसे सम्मानपूर्वक बात कीजिए।"
     goodbye:
       en: "I'm sorry this has been difficult. I'm ending the call now. Goodbye."
-      hi: "मैं आपकी बात समझती हूँ। अब मैं यह call समाप्त कर रही हूँ। नमस्ते।"
+      hi: "मैं आपकी बात समझती हूँ। अब मैं यह call ख़त्म कर रही हूँ। नमस्ते।"
 caller_handling:
   # Said in order after each limits.silence_timeout_seconds of silence; then silence_goodbye.
   silence_prompts:
@@ -99,10 +100,10 @@ caller_handling:
       hi: "हेलो? जब भी आप तैयार हों, मैं यहीं हूँ।"
   silence_goodbye:
     en: "I haven’t heard anything for a while, so I’ll end the call now. Thank you for your time. Goodbye!"
-    hi: "काफ़ी देर से आपकी आवाज़ नहीं आई, इसलिए मैं अभी call समाप्त कर रही हूँ। आपके समय के लिए धन्यवाद। नमस्ते!"
+    hi: "काफ़ी देर से आपकी आवाज़ नहीं आई, इसलिए मैं अभी call ख़त्म कर रही हूँ। आपके समय के लिए धन्यवाद। नमस्ते!"
   unclear_repeat:
-    en: "I’m sorry, I didn’t catch that. Could you please say it again?"
-    hi: "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया इसे दोहरा सकते हैं?"
+    en: "Sorry, I didn’t get that. Could you please repeat it once?"
+    hi: "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप एक बार फिर से बता सकते हैं?"
   # Said on the second unclear turn in a row, offering the other language.
   other_language_offer:
     en: "Would it be easier to talk in Hindi? Just say yes, or keep going in English."

@@ -192,8 +192,9 @@ def test_stt_node_reads_language_confidence_from_final_metadata(
     class FakeTTS:
         """Capture both TTS settings from an atomic language update."""
 
-        def update_options(self, *, target_language_code: str, speaker: str) -> None:
+        def update_options(self, *, target_language_code: str, speaker: str, pace: float) -> None:
             """Record the language code and its matching voice."""
+            self.pace = pace  # apply_language must pass the language's pace too
             tts_updates.append({"target_language_code": target_language_code, "speaker": speaker})
 
     agent = PresaleAgent(

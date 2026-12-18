@@ -1106,6 +1106,7 @@ class PresaleAgent(Agent):
             voice.update_options(
                 target_language_code=language_config.code,
                 speaker=language_config.voice,
+                pace=language_config.pace,
             )
         context.record_language_switch(language)
         self.transcript_logger.info(

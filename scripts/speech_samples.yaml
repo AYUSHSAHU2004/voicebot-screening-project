@@ -1,0 +1,28 @@
+# Twenty replies in the bot's own style, for the Phase 30 listening test and pace measurement.
+# They are written the way the LLM and the YAML lines write them (digits, times, codes); the
+# scripts pass each one through src/speech_text.py first, exactly as a call does.
+# The reference 4F2A9C is a sample, not a real booking.
+
+en:
+  - "Hello, welcome to CallSathi. This is Simran. How can I help you with your business calls today?"
+  - "Sure, no problem. May I know your name, please?"
+  - "So your team handles about 500 calls a day, and nearly 40% of them are appointment requests. Is that right?"
+  - "You mentioned around 1,50,000 calls a year across 3 branches. That is a good fit for a quick demo."
+  - "I heard the phone number as 98765 43210. Is that correct?"
+  - "You chose Friday, 18 December 2026 at 3:30 PM IST. Should I book this slot?"
+  - "Your booking reference is 4F2A9C. I’ll repeat it once: 4F2A9C."
+  - "Thank you, Mr. Iyer. CallSathi works with Google Calendar, and the sales team can confirm how it connects to your CRM or API."
+  - "Our sales contact is Priya Sharma. She can explain the details in a meeting on 21st December at 11:45 AM."
+  - "Ji, bilkul. We can continue in English, and you can switch to Hindi any time."
+
+hi:
+  - "नमस्ते, CallSathi में आपका स्वागत है। मैं सिमरन हूँ। आज आपके business calls के लिए मैं आपकी कैसे मदद कर सकती हूँ?"
+  - "जी, बिल्कुल। क्या मैं आपका नाम जान सकती हूँ?"
+  - "तो आपकी team रोज़ करीब 500 calls संभालती है, और उनमें से लगभग 40% appointment के लिए होती हैं। क्या यह सही है?"
+  - "आपने बताया था कि पिछले साल करीब 1,50,000 calls आई थीं, और आपकी 3 branches हैं।"
+  - "आपका phone number 98765 43210 है। क्या यह सही है?"
+  - "आपने शुक्रवार, 18 दिसंबर 2026, दोपहर 3:30 बजे आईएसटी चुना है। क्या मैं यह slot book करूँ?"
+  - "आपकी booking reference 4F2A9C है। मैं इसे एक बार दोहरा रही हूँ: 4F2A9C।"
+  - "धन्यवाद, Rahul जी। CallSathi Google Calendar के साथ काम करती है, और CRM या API के बारे में sales team confirm कर सकती है।"
+  - "सोमवार सुबह 11:45 बजे या शाम 4:15 बजे, आपके लिए कौन-सा समय ठीक रहेगा?"
+  - "कोई बात नहीं, हम इसके बिना आगे बढ़ते हैं। आप चाहें तो 22 दिसंबर को sales team के साथ meeting रख सकते हैं।"

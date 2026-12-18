@@ -210,7 +210,8 @@ class LanguageConfig(StrictModel):
 
     code: str = Field(min_length=2)
     voice: str = Field(min_length=1)
-    pace: float = Field(gt=0)
+    # bulbul:v4-flash accepts 0.5 to 2.0 (livekit.plugins.sarvam.tts _V4_PARAM_BOUNDS).
+    pace: float = Field(ge=0.5, le=2.0)
     greeting: str = Field(min_length=1)
     language_preference_question: str = Field(min_length=1)
 

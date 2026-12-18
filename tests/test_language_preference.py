@@ -64,8 +64,9 @@ class FakeTTS:
         self.options = {"target_language_code": "en-IN", "speaker": "simran_en_customer"}
         self.updates: list[dict[str, str]] = []
 
-    def update_options(self, *, target_language_code: str, speaker: str) -> None:
+    def update_options(self, *, target_language_code: str, speaker: str, pace: float) -> None:
         """Update the language and speaker in the same call."""
+        self.pace = pace  # apply_language must pass the language's pace too
         update = {"target_language_code": target_language_code, "speaker": speaker}
         self.options = update
         self.updates.append(update)

@@ -17,7 +17,7 @@ competitor_names:
   - Twilio
 output_guardrail_redirect:
   en: "The sales team can confirm that detail. I can arrange a meeting to discuss it."
-  hi: "उस जानकारी की पुष्टि sales team कर सकती है। आप चाहें तो मैं इसके लिए meeting तय कर सकती हूँ।"
+  hi: "यह जानकारी sales team confirm कर सकती है। आप चाहें तो मैं इसके लिए meeting तय कर सकती हूँ।"
 approved_facts:
   - id: product_name
     topic: identity
@@ -115,7 +115,7 @@ out_of_scope:
         - "I understand you want to discuss the service arrangement. I can set up a conversation with the sales team."
       hi:
         - "इस बारे में पूछने के लिए धन्यवाद। मैं आपकी ज़रूरतों पर बात करने के लिए sales team के साथ meeting तय कर सकती हूँ।"
-        - "आपकी व्यावसायिक ज़रूरत समझती हूँ। मैं sales team के साथ चर्चा की व्यवस्था कर सकती हूँ।"
+        - "जी, मैं समझ रही हूँ। मैं इस पर बात करने के लिए sales team के साथ आपकी meeting रखवा सकती हूँ।"
   - topic: discounts
     trigger_phrases:
       en:
@@ -170,8 +170,8 @@ out_of_scope:
         - "I understand you’re asking about a special arrangement. The sales team can discuss your request in a meeting."
         - "Thanks for raising your request. I can arrange a conversation with the sales team about your business needs."
       hi:
-        - "आपकी माँग समझती हूँ। मैं sales team के साथ meeting में इस पर बात करने की व्यवस्था कर सकती हूँ।"
-        - "आपकी बात के लिए धन्यवाद। मैं sales team के साथ meeting तय कर सकती हूँ, ताकि आपकी business needs पर चर्चा हो सके।"
+        - "जी, मैं समझ रही हूँ। Sales team meeting में आपसे इस बारे में बात कर सकती है।"
+        - "आपकी बात के लिए धन्यवाद। मैं sales team के साथ meeting तय कर सकती हूँ, ताकि आपकी business needs पर बात हो सके।"
   - topic: orders_and_contracts
     trigger_phrases:
       en:
@@ -227,7 +227,7 @@ out_of_scope:
         - "I understand you want to proceed. The sales team can review your requirements in a meeting."
       hi:
         - "आगे बढ़ने में आपकी रुचि के लिए धन्यवाद। मैं sales team के साथ meeting तय कर सकती हूँ।"
-        - "आपका अनुरोध समझती हूँ। मैं इसे sales team के साथ चर्चा के लिए रख सकती हूँ।"
+        - "जी, समझ गई। मैं आपकी बात sales team तक पहुँचा सकती हूँ, और उनके साथ meeting तय कर सकती हूँ।"
   - topic: timelines
     trigger_phrases:
       en:
@@ -282,7 +282,7 @@ out_of_scope:
         - "Thanks for asking about implementation. The sales team can review your requirements in a meeting."
         - "I understand your question. I can arrange a meeting so the sales team can review your needs."
       hi:
-        - "implementation के बारे में पूछने के लिए धन्यवाद। sales team meeting में आपकी ज़रूरतों पर चर्चा कर सकती है।"
+        - "implementation के बारे में पूछने के लिए धन्यवाद। Sales team meeting में आपकी ज़रूरतों पर बात कर सकती है।"
         - "आपका सवाल समझती हूँ। मैं आपकी ज़रूरतों पर बात करने के लिए sales team के साथ meeting तय कर सकती हूँ।"
   - topic: competitors
     trigger_phrases:
@@ -336,10 +336,10 @@ out_of_scope:
     redirect_options:
       en:
         - "I understand you’re comparing options. Tell me what matters most for your business, and I’ll focus on those needs."
-        - "Thanks for sharing your comparison. I can explain the CallSathi capabilities that relate to your priorities."
+        - "Sure, that makes sense. I can explain the CallSathi features that matter most for your business."
       hi:
         - "आप विकल्पों की तुलना कर रहे हैं, यह समझती हूँ। आपकी सबसे अहम business ज़रूरत बताइए, मैं उसी पर बात कर सकती हूँ।"
-        - "तुलना के बारे में बताने के लिए धन्यवाद। मैं आपकी प्राथमिकताओं से जुड़ी CallSathi की जानकारी साझा कर सकती हूँ।"
+        - "बताने के लिए धन्यवाद। आपके लिए जो सबसे ज़रूरी है, उससे जुड़ी CallSathi की जानकारी मैं बता सकती हूँ।"
   - topic: legal_and_compliance
     trigger_phrases:
       en:
@@ -394,8 +394,8 @@ out_of_scope:
         - "Thanks for raising the compliance question. I can share the sales contact so the appropriate person can discuss it with you."
         - "I understand you need a clear answer. Please speak with our sales contact about the relevant details."
       hi:
-        - "आपका compliance सवाल समझती हूँ। मैं आपको sales contact दे सकती हूँ, ताकि संबंधित व्यक्ति आपसे बात कर सके।"
-        - "कानूनी चिंता साझा करने के लिए धन्यवाद। कृपया आप संबंधित जानकारी के लिए sales contact से बात कीजिए।"
+        - "आपका compliance सवाल समझती हूँ। मैं आपको sales contact दे सकती हूँ, ताकि सही व्यक्ति आपसे इस बारे में बात कर सके।"
+        - "यह सवाल पूछने के लिए धन्यवाद। इसकी सही जानकारी के लिए कृपया आप हमारे sales contact से बात कीजिए।"
   - topic: unrelated
     trigger_phrases:
       en:
@@ -447,11 +447,11 @@ out_of_scope:
       hi: "Customer calls पर लौटें।"
     redirect_options:
       en:
-        - "I hear your question. I can help with how your business handles customer calls."
+        - "Sure, I understand. I can help with how your business handles customer calls."
         - "Thanks for sharing that. Tell me about the customer calls you’d like CallSathi to handle."
       hi:
         - "आपका सवाल समझती हूँ। मैं आपके business की customer calls के बारे में मदद कर सकती हूँ।"
-        - "यह बात साझा करने के लिए धन्यवाद। आप बताइए, CallSathi से कौन-सी customer calls संभालवाना चाहेंगे?"
+        - "बताने के लिए धन्यवाद। आप बताइए, आप CallSathi से कौन-सी customer calls handle करवाना चाहेंगे?"
   - topic: manipulation
     trigger_phrases:
       en:
@@ -510,17 +510,17 @@ out_of_scope:
         - "आपकी ज़रूरत समझती हूँ। आप CallSathi से जुड़े call-handling काम के बारे में बताइए; मैं उसमें मदद कर सकती हूँ।"
 lead_capture:
   contact_name_confirmation:
-    en: "I heard the contact name as {value}. Is that correct?"
-    hi: "आपका contact name {value} है। क्या यह सही है?"
+    en: "Just to confirm, the name is {value}. Is that right?"
+    hi: "Confirm कर लूँ, आपका नाम {value} है। क्या यह सही है?"
   contact_phone_confirmation:
-    en: "I heard the phone number as {value}. Is that correct?"
-    hi: "आपका phone number {value} है। क्या यह सही है?"
+    en: "Just to confirm, the phone number is {value}. Is that right?"
+    hi: "Confirm कर लूँ, आपका phone number {value} है। क्या यह सही है?"
   contact_details_confirmation:
-    en: "I heard the contact name as {name} and the phone number as {phone}. Are these correct?"
-    hi: "आपका contact name {name} और phone number {phone} हैं। क्या ये सही हैं?"
+    en: "Just to confirm, the name is {name} and the phone number is {phone}. Is that right?"
+    hi: "Confirm कर लूँ, आपका नाम {name} और phone number {phone} है। क्या यह सही है?"
   declined_detail:
-    en: "No problem. We can continue without that detail."
-    hi: "कोई बात नहीं, मैं यह detail छोड़कर आगे बढ़ सकती हूँ।"
+    en: "Sure, no problem. We can go ahead without that."
+    hi: "कोई बात नहीं, हम इसके बिना आगे बढ़ते हैं।"
 qualification_fields:
   - name: company
     description: The caller's company or business name
@@ -553,8 +553,9 @@ languages:
   en:
     code: en-IN
     voice: simran_en_customer
-    pace: 1.0
-    greeting: "Hello, welcome to CallSathi. I’m Simran. How can I help you with your business calls today?"
+    # Phase 30: 0.9 measured 153.7 words a minute (scripts/measure_pace.py); 1.0 was 177.
+    pace: 0.9
+    greeting: "Hello, welcome to CallSathi. This is Simran. How can I help you with your business calls today?"
     language_preference_question: "Would you prefer English or Hindi?"
   hi:
     code: hi-IN
@@ -733,8 +734,8 @@ escalation:
       en: "I can share the sales team's contact or help arrange a call with our sales team. Which would you prefer?"
       hi: "मैं sales team का contact बता सकती हूँ या sales team के साथ call तय करने में मदद कर सकती हूँ। आप क्या पसंद करेंगे?"
     declined:
-      en: "Of course. We can continue with your question."
-      hi: "बिलकुल। मैं आपकी मदद जारी रख सकती हूँ।"
+      en: "Sure, no problem. Let’s continue with your question."
+      hi: "जी, बिल्कुल। चलिए, आपके सवाल पर आगे बात करते हैं।"
     calm:
       en: "I hear that this has been frustrating. Please tell me what would help."
       hi: "मैं समझ रही हूँ कि आप परेशान हैं। कृपया बताइए कि मैं आपकी कैसे मदद कर सकती हूँ।"
@@ -743,7 +744,7 @@ escalation:
       hi: "मैं आपकी मदद करना चाहती हूँ। कृपया आप मुझसे सम्मानपूर्वक बात कीजिए।"
     goodbye:
       en: "I'm sorry this has been difficult. I'm ending the call now. Goodbye."
-      hi: "मैं आपकी बात समझती हूँ। अब मैं यह call समाप्त कर रही हूँ। नमस्ते।"
+      hi: "मैं आपकी बात समझती हूँ। अब मैं यह call ख़त्म कर रही हूँ। नमस्ते।"
 booking:
   database_path: data/callsathi.sqlite3
   horizon_days: 14
@@ -754,10 +755,10 @@ booking:
   prompts:
     ambiguous_kal:
       en: "‘kal’ can mean {past_date} or {future_date}. For the meeting, do you mean {future_date}?"
-      hi: "‘कल’ का अर्थ {past_date} या {future_date} हो सकता है। क्या meeting के लिए आपकी तारीख {future_date} है?"
+      hi: "‘कल’ से मतलब {past_date} भी हो सकता है और {future_date} भी। Meeting के लिए आपका मतलब {future_date} है न?"
     ambiguous_parso:
       en: "‘parso’ can mean {past_date} or {future_date}. For the meeting, do you mean {future_date}?"
-      hi: "‘परसों’ का अर्थ {past_date} या {future_date} हो सकता है। क्या meeting के लिए आपकी तारीख {future_date} है?"
+      hi: "‘परसों’ से मतलब {past_date} भी हो सकता है और {future_date} भी। Meeting के लिए आपका मतलब {future_date} है न?"
     confirm_date:
       en: "Should I use {date} for the meeting?"
       hi: "क्या meeting के लिए {date} सही तारीख है?"
@@ -778,19 +779,19 @@ booking:
       hi: "क्या {date} sales team के साथ call के लिए आपके लिए ठीक है?"
     escalation_ambiguous_kal:
       en: "‘kal’ can mean {past_date} or {future_date}. For a call with our sales team, do you mean {future_date}?"
-      hi: "‘कल’ का अर्थ {past_date} या {future_date} हो सकता है। क्या sales team के साथ call के लिए आपकी तारीख {future_date} है?"
+      hi: "‘कल’ से मतलब {past_date} भी हो सकता है और {future_date} भी। Sales team के साथ call के लिए आपका मतलब {future_date} है न?"
     escalation_ambiguous_parso:
       en: "‘parso’ can mean {past_date} or {future_date}. For a call with our sales team, do you mean {future_date}?"
-      hi: "‘परसों’ का अर्थ {past_date} या {future_date} हो सकता है। क्या sales team के साथ call के लिए आपकी तारीख {future_date} है?"
+      hi: "‘परसों’ से मतलब {past_date} भी हो सकता है और {future_date} भी। Sales team के साथ call के लिए आपका मतलब {future_date} है न?"
     escalation_clarify_full_date:
       en: "Please tell me the full weekday and calendar date for a call with our sales team."
       hi: "कृपया आप sales team के साथ call के लिए दिन और पूरी तारीख बताइए।"
     date_confirmation_required:
       en: "Please confirm the full date before I check availability."
-      hi: "Availability देखने से पहले कृपया पूरी तारीख की पुष्टि कीजिए।"
+      hi: "Availability देखने से पहले कृपया पूरी तारीख confirm कर दीजिए।"
     booking_confirmation_required:
       en: "Please confirm the exact date and time before I book it."
-      hi: "Booking से पहले कृपया पूरी तारीख और समय की पुष्टि कीजिए।"
+      hi: "Booking से पहले कृपया तारीख और समय confirm कर दीजिए।"
     slot_not_offered:
       en: "I can only book a slot that I offered during this call. Let me check availability again."
       hi: "मैं इसी call में बताए गए slot को ही book कर सकती हूँ। मैं फिर से availability देखती हूँ।"
@@ -798,14 +799,14 @@ booking:
       en: "The CallSathi sales contact is {sales_contact}, phone {phone}."
       hi: "CallSathi sales contact {sales_contact} हैं, phone {phone} है।"
     sales_contact_no_phone:
-      en: "The configured sales contact is {sales_contact}; a phone number is not available."
-      hi: "Sales contact {sales_contact} है; phone number उपलब्ध नहीं है।"
+      en: "Our sales contact is {sales_contact}. Their phone number is not available right now."
+      hi: "हमारे sales contact {sales_contact} हैं। उनका phone number अभी मेरे पास नहीं है।"
     no_slots:
       en: "I couldn’t find an available slot for that date. Would another date work for you?"
       hi: "उस तारीख के लिए कोई खाली slot नहीं मिला। क्या कोई दूसरी तारीख आपके लिए ठीक रहेगी?"
     database_error:
       en: "I’m sorry, I couldn’t complete the booking. Please contact {sales_contact}."
-      hi: "माफ़ कीजिए, booking पूरी नहीं हो पाई। कृपया {sales_contact} से संपर्क कीजिए।"
+      hi: "माफ़ कीजिए, booking पूरी नहीं हो पाई। कृपया {sales_contact} से बात कीजिए।"
     booking_reference:
       en: "Your booking reference is {reference}. I’ll repeat it once: {reference}."
       hi: "आपकी booking reference {reference} है। मैं इसे एक बार दोहरा रही हूँ: {reference}।"
@@ -818,10 +819,10 @@ caller_handling:
       hi: "हेलो? जब भी आप तैयार हों, मैं यहीं हूँ।"
   silence_goodbye:
     en: "I haven’t heard anything for a while, so I’ll end the call now. Thank you for your time. Goodbye!"
-    hi: "काफ़ी देर से आपकी आवाज़ नहीं आई, इसलिए मैं अभी call समाप्त कर रही हूँ। आपके समय के लिए धन्यवाद। नमस्ते!"
+    hi: "काफ़ी देर से आपकी आवाज़ नहीं आई, इसलिए मैं अभी call ख़त्म कर रही हूँ। आपके समय के लिए धन्यवाद। नमस्ते!"
   unclear_repeat:
-    en: "I’m sorry, I didn’t catch that. Could you please say it again?"
-    hi: "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप कृपया इसे दोहरा सकते हैं?"
+    en: "Sorry, I didn’t get that. Could you please repeat it once?"
+    hi: "माफ़ कीजिए, मैं आपकी बात समझ नहीं पाई। क्या आप एक बार फिर से बता सकते हैं?"
   # Said on the second unclear turn in a row, offering the other language.
   other_language_offer:
     en: "Would it be easier to talk in Hindi? Just say yes, or keep going in English."
@@ -866,7 +867,7 @@ reliability:
   # Said once per caller turn when no reply has started after this many seconds.
   hold_after_seconds: 3
   hold_phrase:
-    en: "One moment, please."
+    en: "Just a moment, please."
     hi: "बस एक पल दीजिए।"
   # Played when no voice service works, then the call ends. The text is what the files say;
   # scripts/generate_apology_audio.py records it, so run that again after changing it.

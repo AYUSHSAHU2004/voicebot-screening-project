@@ -184,8 +184,9 @@ class RecordingVoice(tts.TTS):
         self.target_language_code = language_code
         self.speaker = speaker
 
-    def update_options(self, *, target_language_code: str, speaker: str) -> None:
+    def update_options(self, *, target_language_code: str, speaker: str, pace: float) -> None:
         """Record the new language code and speaker together."""
+        self.pace = pace  # apply_language must pass the language's pace too
         self.target_language_code = target_language_code
         self.speaker = speaker
 

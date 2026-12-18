@@ -976,6 +976,96 @@ Each fix was undone one at a time to check that a test fails without it.
 Verified: Ruff check and format clean; pytest 414 passed, 3 live skipped.
 Not verified: three real calls at once (the phase's Done when).
 
+## Phase 30: accent and pronunciation (2026-12-18)
+
+Confirmed in the installed source and Sarvam's docs before building:
+- `AgentSession(tts_text_transforms=...)` is applied only to the text going into the TTS (both
+  replies and `session.say`). The transcript and the history are built from the LLM's own text
+  (`use_tts_aligned_transcript` is off), so they keep the normal form. Passing our transform
+  replaces LiveKit's default `filter_markdown` and `filter_emoji`; ours does both.
+- The Sarvam stream already splits text into sentences before sending, so rewriting one complete
+  sentence at a time adds no delay.
+- `sarvam.TTS` accepts `pace` (0.5 to 2.0 on bulbul:v4-flash) and `dict_id`, and
+  `update_options(pace=...)` works alone. The YAML had `pace: 1.0` since Phase 4, but
+  `build_tts` never passed it, so Sarvam always used its default.
+- The plugin cannot create a dictionary and the Sarvam SDK is not installed. Sarvam's docs:
+  POST (create) or PUT `?dict_id=` (update) `https://api.sarvam.ai/text-to-speech/pronunciation-dictionary`,
+  header `api-subscription-key`, multipart field `file` typed `application/json`, body
+  `{"pronunciations": {"en-IN": {...}, "hi-IN": {...}}}`, reply `dictionary_id`. 10 dictionaries
+  per account, 100 entries per language, matching only within the request's language. The docs
+  give no rule on case or whole-word matching. bulbul:v4-flash forces Sarvam's own text
+  preprocessing on; ours runs first.
+
+Built:
+- `src/speech_text.py`: `prepare_for_speech(text, language, references)` and
+  `speech_text_transform()`, which holds each sentence until it is complete (a number can arrive
+  split across LLM tokens; "p.m.", "Dr." and list numbers are not sentence ends).
+  - Removes markdown, emoji (joiners only next to emoji, never inside Hindi words) and symbols;
+    says &, /, %, ₹, #, +, 24/7, number ranges and email addresses as words.
+  - Numbers in the Indian system: "one lakh fifty thousand", "एक लाख पचास हज़ार", with a separate
+    Hindi word for each number to 99. Decimals with "point" in both languages.
+  - Phone numbers digit by digit, in the groups written or five and five, +91 as "plus nine one"
+    ("ज़ीरो" in Hindi, as callers say it). Booking references letter by letter in groups of three;
+    the call's own references are passed in, so an all-digit reference is never read as a lakh.
+  - Times: "three thirty PM"; "दोपहर साढ़े तीन बजे", सवा, पौने, डेढ़, ढाई, "तीन बजकर दस मिनट",
+    with the part of the day when the time says AM, PM or a 24-hour hour.
+  - Dates day first: "eighteenth December twenty twenty-six", "अठारह दिसंबर दो हज़ार छब्बीस";
+    numeric dates are read as day/month/year.
+  - Text that needs none of this comes back as the same string.
+- `src/livekit_manager.py`: the session gets the transform, reading the call's current language
+  and booking references for each sentence. `src/tts_engine.py` passes `pace` and `dict_id`;
+  `apply_language` passes `pace` with the language and speaker.
+- `config/pronunciation.yaml` + `config/pronunciation.py` (checked on load): CallSathi, CRM, API,
+  IST, and common Indian names (7 respelled for the English voice, 30 in Devanagari for the Hindi
+  voice). `config/scenario.py`: `pace` must be 0.5 to 2.0.
+- `scripts/create_pronunciation_dict.py`: creates the dictionary, or updates it once `dict_id` is
+  set. Run once: dictionary `p_37f2f56c` (en-IN 12, hi-IN 34 entries), now in the YAML.
+- `scripts/measure_pace.py` (`--pace` to try a value): 10 English replies, words of the spoken text
+  divided by the audio length. Pace 1.0: 177.2 words a minute; 0.87: 150.1; 0.9: 153.7. English pace
+  is now 0.9 in all three scenarios. Hindi stays at 1.0 (not measured; the phase asks for English).
+- `scripts/generate_listener_samples.py`, `scripts/sample_speech.py`, `scripts/speech_samples.yaml`:
+  20 replies (10 English, 10 Hindi) in `scratch/output/listener_samples/` with `scoring_sheet.csv`
+  (379 words). `docs/LISTENER_TEST.md`: how to run the test.
+- Phrasing review: the system prompt asks for Indian English ("May I know your name?", "Sure, no
+  problem") and everyday Hindi ("जी, बिल्कुल", English words such as confirm instead of formal
+  Hindi). The stiff fixed lines were reworded: पुष्टि, समीक्षा, व्यावसायिक, उपलब्ध, संबंधित,
+  चर्चा, अनुरोध, समाप्त and "का अर्थ" replaced by everyday words; "I heard the name as" became
+  "Just to confirm"; "Ji, bilkul", "Sure, no problem", "Just a moment, please", "This is Simran".
+  The apology lines were left as they are, because their WAV files are recorded from them.
+
+Decisions:
+- Number words follow the call's language, also for English words inside a Hindi reply
+  ("पाँच सौ calls") and Hindi words inside an English one.
+- "percent" and "point" stay English in Hindi, as Hindi-speaking callers say them; zero in a
+  phone number is "ज़ीरो", but the number 0 on its own is "शून्य".
+- The prompt was at 1,471 of the 1,500-token limit its test sets. To make room, the read-back
+  sentence repeated in sections 2 and 3 now appears once. The prompt is now at 1,495.
+- The listener notes in the request were an unfilled placeholder, so the dictionary has only the
+  items the plan names. The scoring sheet collects the notes.
+
+Tests: `tests/test_speech_text.py` (143):
+- Numbers 0 to 12 crore in both languages, the Hindi table (100 distinct words), ordinals,
+  numbers in sentences (lakh, decimals, %, rupees, ranges, years, Devanagari digits).
+- Times in both languages (12 Hindi forms), dates in both, and the booking code's slot labels.
+- Phone numbers in five formats in both languages; references, including an all-digit one.
+- Markdown, emoji (with skin tones and family joiners), symbols; mixed Hindi and English text.
+- Clean text unchanged, including every fixed line in the three scenario YAMLs (300+) with no
+  digits or placeholders.
+- The transform: numbers split across tokens, "p.m.", a language switch between sentences, the
+  call's references, LiveKit's own transform runner, and a source check that 1.9.3 applies the
+  transforms only to the TTS input. Through run_call, the history keeps the YAML greeting.
+- Pace and dict_id reach Sarvam; a pace outside 0.5 to 2.0 is refused; the dictionary file and
+  upload form; the pace maths; the scoring sheet.
+
+Updated earlier tests to the new contract: five fake voices take `pace` in `update_options`, as
+Sarvam's does, and now require it. `docs/ERRORS.md` quotes the reworded lines.
+
+Each new piece of wiring was undone one at a time to check that a test fails without it.
+
+Verified: Ruff check and format clean; pytest 557 passed, 3 live skipped. Dictionary created and
+used in synthesis; English pace measured at 153.7 words a minute.
+Not verified: the listening test (the phase's Done when).
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -1029,5 +1119,8 @@ Not verified: three real calls at once (the phase's Done when).
   language, each JSON log line in the agent's terminal names the room it belongs to as
   `conversation_id` (no line mixes calls), and each call logs
   `call_cleanup ... tasks_remaining=0 connections_remaining=0`.
+- [ ] Phase 30: Run the listening test in docs/LISTENER_TEST.md with three listeners: the accent
+  is clearly Indian for all three, and each marks 18 or fewer of the 379 words. Fix marked words
+  in config/pronunciation.yaml and record again. Also listen to one real call in each language.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

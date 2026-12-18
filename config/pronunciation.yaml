@@ -1,0 +1,67 @@
+# Sarvam pronunciation dictionary (Phase 30).
+#
+# Sarvam replaces each word on the left with the text on the right before it speaks, using only
+# the block for the call's language (en-IN or hi-IN). Write the replacement in plain text in the
+# script of that language. At most 100 entries per language.
+#
+# After changing this file, run:
+#   .venv\Scripts\python.exe -m scripts.create_pronunciation_dict
+# The first run creates the dictionary and prints its id: put it in dict_id below. Later runs
+# update the same dictionary. With dict_id empty, the bot runs without a dictionary.
+#
+# The entries below are a starting point (the product name, CRM, API and common Indian names).
+# Correct them from the listener sheet: a word marked wrong goes here with how it should sound.
+
+dict_id: p_37f2f56c
+
+pronunciations:
+  en-IN:
+    CallSathi: Call Saathi
+    CRM: C R M
+    API: A P I
+    APIs: A P Is
+    IST: I S T
+    # Names an English voice tends to anglicise, respelled the way they are said.
+    Lakshmi: Luck-shmee
+    Iyer: Eye-yer
+    Agarwal: Ugger-waal
+    Srinivasan: Shree-nivaasan
+    Chaudhary: Chowd-ree
+    Bhattacharya: Bhatta-chaarya
+    Saxena: Suck-sena
+  hi-IN:
+    CallSathi: कॉल साथी
+    CRM: सी आर एम
+    API: ए पी आई
+    APIs: ए पी आई
+    # Names written in English letters inside Hindi text, given in Devanagari.
+    Simran: सिमरन
+    Rahul: राहुल
+    Priya: प्रिया
+    Amit: अमित
+    Neha: नेहा
+    Rohan: रोहन
+    Ananya: अनन्या
+    Arjun: अर्जुन
+    Aditya: आदित्य
+    Sneha: स्नेहा
+    Pooja: पूजा
+    Vikram: विक्रम
+    Kavya: काव्या
+    Deepak: दीपक
+    Sunita: सुनीता
+    Rajesh: राजेश
+    Suresh: सुरेश
+    Lakshmi: लक्ष्मी
+    Sharma: शर्मा
+    Verma: वर्मा
+    Gupta: गुप्ता
+    Agarwal: अग्रवाल
+    Singh: सिंह
+    Patel: पटेल
+    Iyer: अय्यर
+    Reddy: रेड्डी
+    Nair: नायर
+    Mehta: मेहता
+    Joshi: जोशी
+    Kapoor: कपूर

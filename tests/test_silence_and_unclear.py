@@ -335,8 +335,9 @@ class FakeTTS:
         """Start with no updates."""
         self.updates: list[dict[str, str]] = []
 
-    def update_options(self, *, target_language_code: str, speaker: str) -> None:
+    def update_options(self, *, target_language_code: str, speaker: str, pace: float) -> None:
         """Record the language and voice, which must change together."""
+        self.pace = pace  # apply_language must pass the language's pace too
         self.updates.append({"target_language_code": target_language_code, "speaker": speaker})
 
 

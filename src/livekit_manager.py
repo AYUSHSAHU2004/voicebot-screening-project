@@ -28,6 +28,7 @@ from src.llm_processor import PresaleAgent
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
 from src.sarvam_connections import PacedSession
 from src.silence_handler import SilenceHandler
+from src.speech_text import speech_text_transform
 from src.stt_engine import build_noise_filter
 from src.stt_rotation import SttRotation
 
@@ -287,6 +288,14 @@ async def run_call(
             turn_handling=selected.turn_handling.model_dump(),
             user_away_timeout=selected.limits.silence_timeout_seconds,
             conn_options=build_session_connect_options(selected),
+            # Only the voice's input is rewritten; history and transcript keep the LLM's text.
+            # This replaces LiveKit's default markdown and emoji filters.
+            tts_text_transforms=[
+                speech_text_transform(
+                    lambda: context.current_language,
+                    lambda: context.runtime_state().booking_references,
+                )
+            ],
         )
         session.on("conversation_item_added", on_conversation_item_added)
         failures = ServiceFailureHandler(context, selected, session, end_call, logger)

@@ -23,3 +23,36 @@ and listening, so the bot never prompts while it is speaking, thinking or runnin
 
 Short answers such as "ok", "haan", "yes", "no", "nahi" and a single digit like "5" are real
 answers and are never treated as unclear speech.
+
+## Outside services fail (Phase 27)
+
+Every service the call uses sits in a LiveKit `FallbackAdapter`. The LLM falls back from Sarvam
+to Gemini (`gemini-flash-lite-latest`, key in `BACKUP_LLM_API_KEY`). Speech to text and the voice
+have no backup provider: when either fails, the recorded apology in `assets/apology_<lang>.wav`
+plays straight to the caller (no voice service needed) and the call ends. Timeouts are in the
+scenario YAML under `reliability`: 5 s for speech in and out, 8 s for the LLM, one retry per
+provider, and LiveKit closes the session after more than 3 unrecoverable errors in a row. Every
+turn in the call record names the provider that served it under `providers`.
+
+The apology the caller hears: "I’m sorry, we’re having a technical problem and I can’t continue
+this call right now. Please call us again in a little while. Goodbye." / "माफ़ कीजिए, अभी तकनीकी
+समस्या की वजह से मैं यह call जारी नहीं रख पा रही हूँ। कृपया थोड़ी देर बाद फिर से call कीजिए। धन्यवाद,
+नमस्ते।"
+
+One key, `SARVAM_API_KEY`, serves Sarvam's LLM, speech to text and voice, so a wrong Sarvam key
+breaks all three at once. A wrong key cannot break the Sarvam LLM alone; that row is covered by
+the offline tests in `tests/test_backup_providers.py`.
+
+| Failure | How to trigger it | What the caller hears |
+| --- | --- | --- |
+| Sarvam LLM fails or takes longer than 8 s | Not possible with a key alone (see above). Offline: `pytest tests/test_backup_providers.py -k llm_failing`. | Nothing different, unless no reply has started after 3 s: then "One moment, please." / "बस एक पल दीजिए।" once in that turn. Sarvam is retried once, then Gemini answers. The turn is saved with `providers.llm` `gemini`. |
+| No reply after 3 s for any reason | A slow first token from either LLM. Offline: `pytest tests/test_backup_providers.py -k hold_phrase`. | "One moment, please." / "बस एक पल दीजिए।", said once per caller turn, then the reply. |
+| Both LLMs fail | Set `BACKUP_LLM_API_KEY` to a wrong value, and break Sarvam (a wrong `SARVAM_API_KEY` also breaks speech, so the speech rows below fire first). | The recorded apology, then the call ends. Saved with `ended_reason` `llm_unavailable`. |
+| No backup LLM key | Remove `BACKUP_LLM_API_KEY` from `.env`. | Nothing different while Sarvam works. The call start logs `backup_llm_unavailable` as a warning, and a Sarvam LLM failure then ends the call as in the row above. |
+| Sarvam close code 1003 (wrong key, no credit or rate limit) | Set `SARVAM_API_KEY` to a wrong value and start a call. Speech to text connects at the start and Sarvam closes it with 1003. | The recorded apology within a second or two of the greeting attempt, then the call ends. Logged once as CRITICAL `sarvam_key_credit_or_rate_limit ... close_code=1003`, saved with `ended_reason` `sarvam_key_credit_or_rate_limit`. |
+| Sarvam voice fails (no backup voice) | Set `SARVAM_API_KEY` to a wrong value. If the voice fails before speech to text reports 1003, this row fires instead of the one above. | The recorded apology in the call's language, then the call ends. Saved with `ended_reason` `tts_unavailable`, and the apology turn with `providers.tts` `apology_audio`. |
+| Sarvam speech to text fails (no backup) | A wrong `SARVAM_API_KEY` gives 1003 (row above). Any other failure, such as a lost connection that does not come back within the 5 s timeout and one retry, lands here. | The recorded apology, then the call ends. Saved with `ended_reason` `stt_unavailable`. |
+| Everything fails at once | Wrong `SARVAM_API_KEY` and wrong `BACKUP_LLM_API_KEY` together. | The apology once, one end of call. The first failure's reason is saved; each failure is logged. |
+| LiveKit closes the session itself | More than 3 unrecoverable errors in a row before the apology ends the call. | Whatever was playing stops. The record is still saved, with `ended_reason` `service_failure`. |
+| Apology file missing | Rename `assets/apology_en.wav`, then cause any failure above in an English call. | The same apology, but spoken by the voice service, so it is only heard if the voice still works. The call start logs `apology_audio_unavailable` as an error. Run `python -m scripts.generate_apology_audio` to restore the files. |
+| Booking tool fails | Mark `data/callsathi.sqlite3` read-only (file Properties), then confirm a meeting slot. | "I’m sorry, I couldn’t complete the booking. Please contact CallSathi Sales Team." / "माफ़ कीजिए, booking पूरी नहीं हो पाई। कृपया CallSathi Sales Team से संपर्क कीजिए।" A database error gives this line as before (Phase 16); any other error in the booking tools now gives it too and is logged as `booking_tool_failed`. |

@@ -260,6 +260,35 @@ class NoiseHandlingConfig(StrictModel):
     vad_min_speech_ms: int | None = Field(default=None, ge=0)
 
 
+class ServiceTimeouts(StrictModel):
+    """Seconds to wait for each outside service before it counts as failed."""
+
+    stt: float = Field(gt=0)
+    tts: float = Field(gt=0)
+    llm: float = Field(gt=0)
+
+
+class ApologyAudio(StrictModel):
+    """Recorded apology files, relative to the project root, played without any voice service."""
+
+    en: str = Field(min_length=1)
+    hi: str = Field(min_length=1)
+
+
+class ReliabilityConfig(StrictModel):
+    """Backup providers, timeouts and the lines the caller hears when a service fails."""
+
+    timeouts: ServiceTimeouts
+    retries_per_provider: int = Field(ge=0, le=3)
+    max_unrecoverable_errors: int = Field(ge=0)
+    backup_llm_model: str = Field(min_length=1)
+    backup_llm_base_url: str = Field(min_length=1)
+    hold_after_seconds: float = Field(gt=0)
+    hold_phrase: LocalizedLine
+    apology: LocalizedLine
+    apology_audio: ApologyAudio
+
+
 class ScenarioLimits(StrictModel):
     """Runtime bounds for an individual scenario."""
 
@@ -291,6 +320,7 @@ class ScenarioConfig(StrictModel):
     escalation: EscalationConfig
     caller_handling: CallerHandlingConfig
     noise_handling: NoiseHandlingConfig
+    reliability: ReliabilityConfig
 
     @field_validator("scenario")
     @classmethod

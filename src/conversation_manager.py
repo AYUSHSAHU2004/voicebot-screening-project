@@ -56,6 +56,10 @@ class _ConversationRuntime:
     unclear_turn_streak: int = 0
     offered_language: str | None = None
     false_interruption_count: int = 0
+    hold_phrase_turn: int | None = None
+    quota_error_logged: bool = False
+    service_failure_reason: str | None = None
+    service_failure_task: asyncio.Task[Any] | None = None
 
 
 @dataclass

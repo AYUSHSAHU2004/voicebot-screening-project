@@ -1,5 +1,6 @@
 """Build the configured Sarvam LLM and a context-aware CallSathi agent."""
 
+import asyncio
 import logging
 import re
 import sqlite3
@@ -651,6 +652,9 @@ class PresaleAgent(Agent):
             return booking_config.prompts.clarify_full_date.model_dump()[
                 self.conversation_context.current_language
             ]
+        except Exception:
+            self.transcript_logger.exception("booking_tool_failed tool=check_slots")
+            return self._booking_database_error()
         language = self.conversation_context.current_language
         if not slots:
             if runtime.escalation_booking_active:
@@ -728,6 +732,10 @@ class PresaleAgent(Agent):
                 return await self.get_sales_contact()
             return booking_config.prompts.no_slots.model_dump()[context.current_language]
         except (sqlite3.Error, OSError):
+            runtime.confirmed_booking_slot_id = None
+            return self._booking_database_error()
+        except Exception:
+            self.transcript_logger.exception("booking_tool_failed tool=book_meeting")
             runtime.confirmed_booking_slot_id = None
             return self._booking_database_error()
         runtime.confirmed_booking_slot_id = None
@@ -1053,17 +1061,21 @@ class PresaleAgent(Agent):
         if session_tts is None:
             raise RuntimeError("Cannot switch language because the session has no TTS engine")
         language_config = self.scenario.languages[language]
-        session_tts.update_options(
-            target_language_code=language_config.code,
-            speaker=language_config.voice,
-        )
+        # The fallback wrapper does not pass option changes on, so update every voice inside it.
+        voices = list(getattr(session_tts, "voices", None) or [session_tts])
+        for voice in voices:
+            voice.update_options(
+                target_language_code=language_config.code,
+                speaker=language_config.voice,
+            )
         context.record_language_switch(language)
         self.transcript_logger.info(
-            "language_switch from=%s to=%s speaker=%s language_code=%s",
+            "language_switch from=%s to=%s speaker=%s language_code=%s voices_updated=%d",
             context.language_history[-1]["from"],
             language,
             language_config.voice,
             language_config.code,
+            len(voices),
         )
 
     def _language_instruction(self, language: str) -> str:
@@ -1117,14 +1129,61 @@ class PresaleAgent(Agent):
             content=instruction,
             created_at=0,
         )
-        return self._guard_output_stream(
-            self._chat_stream(
-                request_chat_ctx,
-                tools,
-                model_settings,
-                activity.session.conn_options.llm_conn_options,
+        return self._with_hold_phrase(
+            self._guard_output_stream(
+                self._chat_stream(
+                    request_chat_ctx,
+                    tools,
+                    model_settings,
+                    activity.session.conn_options.llm_conn_options,
+                )
             )
         )
+
+    async def _with_hold_phrase(
+        self, source: AsyncIterable[llm.ChatChunk | str | FlushSentinel]
+    ) -> AsyncGenerator[llm.ChatChunk | str | FlushSentinel, None]:
+        """Say the YAML hold phrase once per caller turn if no reply text starts in time."""
+        context = self.conversation_context
+        runtime = context.runtime_state()
+        reliability = self.scenario.reliability
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + reliability.hold_after_seconds
+        iterator = aiter(source)
+        reply_started = False
+        pending: asyncio.Future[llm.ChatChunk | str | FlushSentinel] | None = None
+        try:
+            while True:
+                pending = asyncio.ensure_future(anext(iterator))
+                if not reply_started and runtime.hold_phrase_turn != context.turn_count:
+                    done, _ = await asyncio.wait(
+                        {pending}, timeout=max(0.0, deadline - loop.time())
+                    )
+                    if not done:
+                        runtime.hold_phrase_turn = context.turn_count
+                        self.transcript_logger.info(
+                            "hold_phrase turn=%d after_seconds=%s",
+                            context.turn_count,
+                            reliability.hold_after_seconds,
+                        )
+                        yield reliability.hold_phrase.model_dump()[context.current_language]
+                try:
+                    item = await pending
+                except StopAsyncIteration:
+                    break
+                pending = None
+                if (isinstance(item, str) and item.strip()) or (
+                    isinstance(item, llm.ChatChunk) and item.delta and item.delta.content
+                ):
+                    reply_started = True
+                yield item
+        finally:
+            if pending is not None and not pending.done():
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
+            close = getattr(source, "aclose", None)
+            if close is not None:
+                await close()
 
     async def _guard_output_stream(
         self, source: AsyncIterable[llm.ChatChunk | str | FlushSentinel]

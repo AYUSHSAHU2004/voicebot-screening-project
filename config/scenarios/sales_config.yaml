@@ -131,3 +131,29 @@ noise_handling:
   # with docs/NOISE_TUNING.md; null sends nothing, so Sarvam uses its own default.
   vad_sot_threshold: 0.5       # 0 to 1; higher needs louder, clearer speech to start a turn
   vad_min_speech_ms: 250       # speech shorter than this does not start a turn
+reliability:
+  # Phase 27. Seconds before a service counts as failed. LiveKit's FallbackAdapter replaces the
+  # session's timeout with its own for the LLM and speech to text, so the same values are given
+  # to both the session (SessionConnectOptions) and the wrappers.
+  timeouts:
+    stt: 5
+    tts: 5
+    llm: 8
+  retries_per_provider: 1        # retry a failed provider once, then move to the next one
+  max_unrecoverable_errors: 3    # LiveKit closes the session after more errors than this in a row
+  # Backup LLM, used when Sarvam fails. Key in BACKUP_LLM_API_KEY; without it there is no backup.
+  backup_llm_model: gemini-flash-lite-latest
+  backup_llm_base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+  # Said once per caller turn when no reply has started after this many seconds.
+  hold_after_seconds: 3
+  hold_phrase:
+    en: "One moment, please."
+    hi: "बस एक पल दीजिए।"
+  # Played when no voice service works, then the call ends. The text is what the files say;
+  # scripts/generate_apology_audio.py records it, so run that again after changing it.
+  apology:
+    en: "I’m sorry, we’re having a technical problem and I can’t continue this call right now. Please call us again in a little while. Goodbye."
+    hi: "माफ़ कीजिए, अभी तकनीकी समस्या की वजह से मैं यह call जारी नहीं रख पा रही हूँ। कृपया थोड़ी देर बाद फिर से call कीजिए। धन्यवाद, नमस्ते।"
+  apology_audio:
+    en: assets/apology_en.wav
+    hi: assets/apology_hi.wav

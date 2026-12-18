@@ -340,6 +340,7 @@ def build_turn_record(context: ConversationContext, history_index: int) -> dict[
         "scope_result": caller_turn.get("scope_result"),
         **{name: metrics.get(name) for name in _LATENCY_NAMES},
         "interrupted": bool(turn.get("caller_interrupted", turn.get("interrupted", False))),
+        "providers": turn.get("providers"),
         "item": turn,
         "state": _state_snapshot(context),
     }

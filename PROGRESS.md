@@ -744,6 +744,97 @@ Verified: Ruff check and format clean; pytest 324 passed, 3 live skipped.
 Not verified: Krisp in a real LiveKit Cloud room, the threshold runs, and the phase's Done when
 (a 10-turn call with loud music where the bot finishes its sentences).
 
+## Phase 27: backup providers (2026-12-18)
+
+Backups chosen: LLM Gemini (`gemini-flash-lite-latest` through its OpenAI-compatible endpoint,
+key in BACKUP_LLM_API_KEY); no backup voice and no backup speech to text, so the recorded
+apology files are the fallback for both.
+
+Found in the installed 1.9.3 source first (reported before building, then built as agreed):
+- The LLM and STT `FallbackAdapter`s replace the session's timeout with their own
+  `attempt_timeout` (LLM default 5 s, STT 10 s), so SessionConnectOptions alone does not reach
+  them. The TTS wrapper does pass the session's timeout on. The session's default 3 retries
+  would also re-run the whole wrapper up to 4 times.
+- The wrappers do not pass on the error events of the services inside them. The session's
+  error event only gets "all ... failed" with no close code, so 1003 is never visible there.
+- 1003 only comes from Sarvam's speech to text (`WebSocketCloseError.close_code`) and voice
+  (`APIStatusError.status_code`). The LLM is HTTP and gives 401, 402 or 429.
+- `tts.FallbackAdapter` has no `update_options`, so the old `apply_language()` would have
+  raised AttributeError on every switch once the voice was wrapped.
+- After a provider fails, the LLM wrapper starts a background probe to notice when it is back,
+  so a failed Sarvam gets a third request that never serves the caller.
+
+Built:
+- `config/scenario.py` and all three YAML files: a `reliability` block with the timeouts
+  (stt 5, tts 5, llm 8), `retries_per_provider` 1, `max_unrecoverable_errors` 3, the backup
+  model and URL, `hold_after_seconds` 3, and the hold phrase, apology text and apology file
+  paths in both languages.
+- `src/fallback.py`: `FallbackLLM`, `FallbackVoice` and `FallbackTranscriber` subclass LiveKit's
+  wrappers only to keep a short name for each service inside and to expose them (`models`,
+  `voices`, `engines`) and the one that served last (from the public `metrics_metadata`).
+  Builders give the wrappers the YAML timeouts and one retry; `build_session_connect_options`
+  sets the same timeouts with session retries at 0. `ServiceFailureHandler` handles the
+  session's error event (an unrecoverable LLM, STT or TTS error ends the call with the
+  apology) and listens on each Sarvam service inside a wrapper for 1003 (logged once as
+  CRITICAL, then the apology and the end). The apology plays from the WAV through
+  `session.say(text, audio=...)`, so no voice service is needed; if a file is missing, the
+  text goes through the voice and the call start logs an error.
+- `src/livekit_manager.py`: `run_call` builds the three wrappers by default, passes the connect
+  options, subscribes to the session's error and close events and to each inner Sarvam
+  service, ends the call if LiveKit closes the session itself, and saves `providers` on every
+  turn (STT for the caller; LLM and voice for the bot).
+- `src/llm_processor.py`: `apply_language()` updates every voice in the wrapper. `llm_node`
+  says the YAML hold phrase in the call's language if no reply text has started after 3 s,
+  once per caller turn. The booking tools turn any unexpected error into the YAML apology with
+  the sales contact (database errors already did).
+- `src/call_records.py`: each turn line has `providers`. `src/main.py` passes
+  BACKUP_LLM_API_KEY on to the environment. `src/tts_engine.py`: optional `http_session`.
+- `scripts/generate_apology_audio.py`: records both apology lines with the call's own Sarvam
+  voices. Run once: `assets/apology_en.wav` (8.0 s) and `assets/apology_hi.wav` (9.0 s),
+  24 kHz mono 16-bit; both end in silence, so they were not cut off.
+- `docs/ERRORS.md`: a Phase 27 section with a row per failure and how to trigger it.
+
+Decisions:
+- The session's retry count is 0 and each wrapper retries each provider once, which is the
+  plan's "retry once, then use the backup".
+- An unrecoverable failure of any service ends the call with the apology at once, rather than
+  waiting for LiveKit's 3-error limit: with no backup voice or recognizer the call cannot go
+  on, and for the LLM both providers have already failed and been retried.
+- The hold phrase is yielded into the reply itself, so it plays at once instead of queuing
+  behind the pending reply. It is therefore saved as the start of that reply's text.
+- The LLM provider is saved only for replies that went through the LLM node (they have
+  `llm_node_ttft`); the greeting and other fixed lines save `llm: null`.
+- One `SARVAM_API_KEY` serves all three Sarvam services, so a wrong key cannot break the Sarvam
+  LLM alone. That case is covered by the offline tests; docs/ERRORS.md says so.
+
+Tests: `tests/test_backup_providers.py` (45), with fakes built on LiveKit's own LLM and TTS
+classes so the real FallbackAdapter decides retries and switching:
+- **Timeouts:** the session's connect options, run_call passing them, a Sarvam reply hanging past
+  a 0.2 s YAML timeout reaching Gemini in under 2 s, the STT wrapper's 5 s, the Gemini backup's
+  model and endpoint, and no backup key.
+- **LLM:** failing at the start (Sarvam tried twice, then Gemini), failing mid-call, both
+  failing (one unrecoverable error), and the call ending with the apology at the start and
+  mid-call.
+- **Voice and speech to text:** each failing at the start and mid-call (voice in English and
+  Hindi): the recorded file plays once, cannot be interrupted, and the record is saved.
+- **Everything together:** one apology and one end, with every failure logged.
+- **1003:** from the real Sarvam STT and voice inside the real wrappers (the wrapper forwards
+  nothing; the handler logs one CRITICAL, apologises and ends), through the session error, and
+  other inner errors left alone.
+- **Language switch:** the wrapper has no update_options; apply_language updates both voices in
+  a two-voice wrapper, to Hindi and back.
+- **Hold phrase:** said for a slow reply in English and Hindi, once per caller turn, not for a
+  fast reply.
+- **Providers per turn**, the apology files, the YAML lines in every scenario, a missing file,
+  and both booking tools failing.
+
+Updated one earlier test to the new contract: the fake settings in
+`tests/test_scenario_config.py` now have `backup_llm_api_key`, as the real Settings always do.
+
+Verified: Ruff check and format clean; pytest 369 passed, 3 live skipped.
+Not verified: a real call with a wrong key, Gemini answering a real call, the hold phrase and the
+apology heard by ear.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -780,5 +871,12 @@ Not verified: Krisp in a real LiveKit Cloud room, the threshold runs, and the ph
 - [ ] Phase 26: Fill in the table in docs/NOISE_TUNING.md (dev mode, LiveKit Cloud room), set the
   chosen `vad_sot_threshold` in all three scenario files, then do a 10-turn call with loud music
   and check that the bot finishes its sentences. Check the log has no Krisp errors.
+- [ ] Phase 27: Listen to `assets/apology_en.wav` and `assets/apology_hi.wav`. Then, one at a
+  time and restoring `.env` after each: (1) a wrong `SARVAM_API_KEY`: the apology plays within
+  5 s, the call ends, the log has one CRITICAL 1003 line and `logs/<room>.json` ends with
+  `sarvam_key_credit_or_rate_limit` or `tts_unavailable`; (2) no `BACKUP_LLM_API_KEY`: the call
+  works and logs `backup_llm_unavailable`; (3) a wrong `BACKUP_LLM_API_KEY` with a working
+  Sarvam: the call works. Also do one normal call in English and Hindi and check `providers`
+  in the record. Nothing may crash.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

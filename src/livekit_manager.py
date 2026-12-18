@@ -14,11 +14,20 @@ from config.scenario import ScenarioConfig, load_scenario
 from src.audit import schedule_exchange_audit, wait_for_pending_audits
 from src.call_records import CallRecordWriter
 from src.conversation_manager import ConversationContext
-from src.llm_processor import PresaleAgent, build_llm
+from src.fallback import (
+    APOLOGY_PROVIDER,
+    ServiceFailureHandler,
+    build_fallback_llm,
+    build_fallback_stt,
+    build_fallback_tts,
+    build_session_connect_options,
+    inner_services,
+    served_provider,
+)
+from src.llm_processor import PresaleAgent
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
 from src.silence_handler import SilenceHandler
-from src.stt_engine import build_noise_filter, build_stt
-from src.tts_engine import build_tts
+from src.stt_engine import build_noise_filter
 
 
 def record_spoken_assistant(
@@ -95,18 +104,42 @@ def record_conversation_item(
     return True
 
 
+def turn_providers(
+    context: ConversationContext,
+    scenario: ScenarioConfig,
+    item: llm.ChatMessage,
+    services: dict[str, object],
+) -> dict[str, str | None]:
+    """Name the providers that served one turn: STT for the caller, LLM and voice for the bot.
+
+    The LLM is named only for a reply that went through the LLM node (it has llm_node_ttft);
+    greetings and other fixed YAML lines have none. The recorded apology names no service.
+    """
+    if item.role == "user":
+        return {"stt": served_provider(services["stt"])}
+    runtime = context.runtime_state()
+    apology = scenario.reliability.apology.model_dump()
+    if runtime.service_failure_reason is not None and item.text_content in apology.values():
+        return {"llm": None, "tts": APOLOGY_PROVIDER}
+    used_llm = item.metrics.get("llm_node_ttft") is not None
+    return {
+        "llm": served_provider(services["llm"]) if used_llm else None,
+        "tts": served_provider(services["tts"]),
+    }
+
+
 async def run_call(
     job_ctx: JobContext,
     scenario: ScenarioConfig | None = None,
     start_language: str | None = None,
-    tts_factory: Callable[..., object] = build_tts,
-    stt_factory: Callable[..., object] = build_stt,
-    llm_factory: Callable[..., object] = build_llm,
+    tts_factory: Callable[..., object] = build_fallback_tts,
+    stt_factory: Callable[..., object] = build_fallback_stt,
+    llm_factory: Callable[..., object] = build_fallback_llm,
     noise_filter_factory: Callable[..., object] = build_noise_filter,
     session_factory: Callable[..., AgentSession] = AgentSession,
     record_dir: Path | str | None = None,
 ) -> ConversationContext:
-    """Join the caller's room, speak one greeting, and release session resources."""
+    """Join the caller's room, run the call until it ends, then save its record."""
     selected = scenario or load_scenario()
     initial_language = (
         start_language if start_language is not None else os.environ.get("START_LANGUAGE", "en")
@@ -132,6 +165,8 @@ async def run_call(
     job_ctx.room.on("participant_disconnected", on_participant_disconnected)
     session: AgentSession | None = None
     silence: SilenceHandler | None = None
+    failures: ServiceFailureHandler | None = None
+    provider_services: list[object] = []
     log_token: Token[str | None] | None = None
 
     def end_call(reason: str) -> None:
@@ -139,6 +174,14 @@ async def run_call(
         nonlocal ended_reason
         ended_reason = reason
         caller_left.set()
+
+    def on_session_close(event: object) -> None:
+        """End the call if LiveKit closes the session itself, for example after too many errors."""
+        if caller_left.is_set():
+            return
+        failure = context.runtime_state().service_failure_reason if context else None
+        reason = getattr(getattr(event, "reason", None), "value", None)
+        end_call(failure or ("service_failure" if reason == "error" else "session_closed"))
 
     try:
         participant = await job_ctx.wait_for_participant()
@@ -166,6 +209,12 @@ async def run_call(
             if isinstance(item, llm.ChatMessage):
                 previous_history_length = len(context.conversation_history)
                 record_conversation_item(context, item, seen_item_ids, logger)
+                if item.role in {"user", "assistant"} and item.text_content:
+                    context.update_latest_turn_metadata(
+                        item.role,
+                        item.text_content,
+                        {"providers": turn_providers(context, selected, item, services)},
+                    )
                 if item.role == "user":
                     user_index = context.latest_turn_index("user", item.text_content or "")
                     if user_index is not None and record_writer is not None:
@@ -193,14 +242,29 @@ async def run_call(
                     if record_writer is not None:
                         record_writer.schedule_turn(len(context.conversation_history) - 1)
 
+        services: dict[str, object] = {
+            "stt": stt_factory(selected),
+            "tts": tts_factory(initial_language, selected),
+            "llm": llm_factory(selected),
+        }
         session = session_factory(
-            stt=stt_factory(selected),
-            tts=tts_factory(initial_language, selected),
+            stt=services["stt"],
+            tts=services["tts"],
             vad=None,
             turn_handling=selected.turn_handling.model_dump(),
             user_away_timeout=selected.limits.silence_timeout_seconds,
+            conn_options=build_session_connect_options(selected),
         )
         session.on("conversation_item_added", on_conversation_item_added)
+        failures = ServiceFailureHandler(context, selected, session, end_call, logger)
+        session.on("error", failures.on_session_error)
+        session.on("close", on_session_close)
+        # The wrappers hide the errors of the services inside them; read 1003 from each one.
+        provider_services = inner_services(services["stt"], "engines") + inner_services(
+            services["tts"], "voices"
+        )
+        for provider in provider_services:
+            provider.on("error", failures.on_provider_error)
 
         def on_false_interruption(event: object) -> None:
             """Count a noise or brief sound that stopped the bot without a real caller turn."""
@@ -213,7 +277,7 @@ async def run_call(
         agent = PresaleAgent(
             context,
             selected,
-            llm_model=llm_factory(selected),
+            llm_model=services["llm"],
             transcript_logger=logger,
             call_record_writer=record_writer,
         )
@@ -238,6 +302,12 @@ async def run_call(
                 session.off("user_state_changed", silence.on_user_state_changed)
                 session.off("user_input_transcribed", silence.on_user_input_transcribed)
                 await silence.aclose()
+            if failures is not None:
+                session.off("error", failures.on_session_error)
+                session.off("close", on_session_close)
+                for provider in provider_services:
+                    provider.off("error", failures.on_provider_error)
+                await failures.aclose()
         if context is not None and logger is not None:
             try:
                 await wait_for_pending_audits(context, logger)
@@ -267,7 +337,7 @@ def create_server() -> AgentServer:
 
     @server.rtc_session(agent_name="callsathi")
     async def entrypoint(job_ctx: JobContext) -> None:
-        """Run one greeting session for the assigned room job."""
+        """Run one call for the assigned room job."""
         await run_call(job_ctx)
 
     return server

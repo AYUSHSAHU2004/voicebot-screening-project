@@ -492,6 +492,7 @@ def _build_payload_from_snapshot(
             "violations": runtime_data.get("scope_violations", []),
             "booking_reference": runtime_data.get("latest_booking_reference"),
             "false_interruptions": runtime_data.get("false_interruption_count", 0),
+            "stt_handovers": runtime_data.get("stt_handovers", 0),
         }
     )
     return sanitize_record(payload)
@@ -510,6 +511,7 @@ def _state_snapshot(context: ConversationContext) -> dict[str, object]:
         "scope_violations": runtime.scope_violations,
         "latest_booking_reference": runtime.latest_booking_reference,
         "false_interruption_count": runtime.false_interruption_count,
+        "stt_handovers": runtime.stt_handovers,
     }
     return state
 
@@ -522,6 +524,7 @@ def _context_snapshot(context: ConversationContext) -> dict[str, object]:
         "scope_violations": runtime.scope_violations,
         "latest_booking_reference": runtime.latest_booking_reference,
         "false_interruption_count": runtime.false_interruption_count,
+        "stt_handovers": runtime.stt_handovers,
     }
     return sanitize_record(payload)
 

@@ -56,3 +56,10 @@ the offline tests in `tests/test_backup_providers.py`.
 | LiveKit closes the session itself | More than 3 unrecoverable errors in a row before the apology ends the call. | Whatever was playing stops. The record is still saved, with `ended_reason` `service_failure`. |
 | Apology file missing | Rename `assets/apology_en.wav`, then cause any failure above in an English call. | The same apology, but spoken by the voice service, so it is only heard if the voice still works. The call start logs `apology_audio_unavailable` as an error. Run `python -m scripts.generate_apology_audio` to restore the files. |
 | Booking tool fails | Mark `data/callsathi.sqlite3` read-only (file Properties), then confirm a meeting slot. | "I’m sorry, I couldn’t complete the booking. Please contact CallSathi Sales Team." / "माफ़ कीजिए, booking पूरी नहीं हो पाई। कृपया CallSathi Sales Team से संपर्क कीजिए।" A database error gives this line as before (Phase 16); any other error in the booking tools now gives it too and is logged as `booking_tool_failed`. |
+
+## Calls longer than 30 minutes (Phase 28)
+
+| Failure | How to trigger it | What the caller hears |
+| --- | --- | --- |
+| Sarvam ends the transcription session at 30 minutes (close code 1008) and the plugin does not reconnect | Talk for 30 minutes. To test sooner, set `STT_ROTATE_MINUTES=2` in `.env`. | Nothing. Every `STT_ROTATE_MINUTES` (default 25) the call waits for a pause longer than the endpointing delay (caller not speaking, bot listening, nothing queued, no tool running), then hands over to a new agent with the same history and state, which opens a new Sarvam stream. There is no second greeting. If no pause comes within 3 minutes (`reliability.stt_rotation_quiet_wait_seconds`), it hands over when the next bot reply ends. Logged as `stt_rotation_handover` and `stt_stream_opened stream=<n>`; the record's `stt_handovers` counts them. |
+| LiveKit refuses a handover | Not reachable by hand; covered by `tests/test_stt_rotation.py`. | Nothing. `stt_rotation_handover_failed` is logged and the next quiet moment tries again. |

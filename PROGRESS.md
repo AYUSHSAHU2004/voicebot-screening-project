@@ -835,6 +835,68 @@ Verified: Ruff check and format clean; pytest 369 passed, 3 live skipped.
 Not verified: a real call with a wrong key, Gemini answering a real call, the hold phrase and the
 apology heard by ear.
 
+## Phase 28: calls longer than 30 minutes (2026-12-18)
+
+Confirmed in the installed 1.9.3 source before building:
+- `AgentSession.update_agent()` starts a new `AgentActivity`. The old activity hands its
+  transcription pipeline over only if `type(agent).stt_node is Agent.stt_node` for both agents
+  and the STT is the same object (`AgentActivity._detach_reusable_resources`). PresaleAgent
+  overrides `stt_node`, so the new activity builds a new `AudioRecognition` with no pipeline,
+  which calls the new agent's `stt_node`; its `Agent.default.stt_node` opens a new
+  `stt.stream()`, and `sarvam.STTRealtime` opens a new WebSocket for each stream. The old
+  activity's pipeline is closed with it.
+- The agent's instructions message is matched by id when a new activity starts, so copying the
+  old chat history does not duplicate the system prompt.
+- The bot's state stays `thinking` while a tool runs, so "no tool running" is part of
+  `agent_state == "listening"`.
+
+Built:
+- `src/stt_rotation.py`: `SttRotation`, one per call, its task and `stt_handovers` count in the
+  call's runtime state. After `STT_ROTATE_MINUTES` it waits for a quiet moment: caller
+  `listening` or `away`, bot `listening`, no `current_speech`, held for the endpointing
+  `max_delay` + 0.5 s (2.5 s in all scenarios) so a caller turn still being committed is not cut.
+  If none comes within `reliability.stt_rotation_quiet_wait_seconds` (180), it hands over when
+  the next reply ends (`agent_state_changed` speaking to listening). Then the timer restarts.
+  A refused `update_agent()` is logged and retried at the next quiet moment.
+- `PresaleAgent.successor()`: a new agent sharing the ConversationContext (language, counters,
+  lead, booking and escalation state), the LLM, record writer, booking path and seen transcript
+  ids, with a copy of the chat history including tool calls. The voice belongs to the session
+  and is unchanged. PresaleAgent has no `on_enter`, so the new agent does not greet.
+- `PresaleAgent.stt_node` logs `stt_stream_opened stream=<n> language=<lang>` each time
+  LiveKit starts it; stream 1 at the call start, then one per handover.
+- `run_call`: `stt_rotate_minutes` (from `STT_ROTATE_MINUTES`, default 25, must be above 0 and
+  below 30) starts the timer after `session.start` and stops it when the call ends.
+- `config/settings.py`, `src/main.py`, `.env.example`: `STT_ROTATE_MINUTES`.
+- The three YAML files: `reliability.stt_rotation_quiet_wait_seconds: 180`.
+- `src/call_records.py`: `stt_handovers` in each turn line's state and in the final record.
+- `docs/ERRORS.md`: a Phase 28 section.
+
+Decisions:
+- The quiet check polls every 0.25 s instead of listening to `user_state_changed`, which the
+  silence handler already uses; the end of a reply comes from `agent_state_changed`.
+- The quiet hold comes from the endpointing setting rather than a new number, so it always
+  stays longer than the time LiveKit takes to commit a caller turn.
+
+Tests: `tests/test_stt_rotation.py` (21):
+- **Source:** LiveKit's reuse rule still names the default `stt_node`, and PresaleAgent
+  overrides it (fails if an upgrade changes this); `stt_node` logs its stream number.
+- **State carried over:** context, language, counters, LLM, writer, booking path, seen ids,
+  chat history with a tool call (as a copy), instructions, the session's voice.
+- **No greeting:** no `on_enter`; through run_call the greeting is spoken once across two
+  handovers.
+- **No handover while busy:** caller speaking, bot speaking, bot thinking or running a tool, a
+  line queued, and short pauses; a caller who is away counts as quiet.
+- **Fallback:** no quiet moment, a reply that ends before the 3-minute wait does not count, the
+  next one does.
+- **Two handovers:** each waits a full new period; streams 2 and 3; through run_call the record
+  saves `stt_handovers`. A refused handover is retried. The setting is refused at 0 and 30.
+
+Updated one earlier test to the new contract: the fake settings in
+`tests/test_scenario_config.py` have `stt_rotate_minutes`, as the real Settings do.
+
+Verified: Ruff check and format clean; pytest 390 passed, 3 live skipped.
+Not verified: a real call across a handover (the phase's Done when).
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the
@@ -878,5 +940,9 @@ apology heard by ear.
   works and logs `backup_llm_unavailable`; (3) a wrong `BACKUP_LLM_API_KEY` with a working
   Sarvam: the call works. Also do one normal call in English and Hindi and check `providers`
   in the record. Nothing may crash.
+- [ ] Phase 28: With `STT_ROTATE_MINUTES=2`, cross two handovers on a real call: no second
+  greeting, no gap, the bot remembers a fact from before, a language switch still works after,
+  `stt_stream_opened stream=2` and `stream=3` in the log, and `"stt_handovers": 2` in the
+  record. Then set it back to 25.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.

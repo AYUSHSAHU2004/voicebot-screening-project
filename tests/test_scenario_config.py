@@ -96,10 +96,12 @@ def test_startup_exports_loaded_livekit_settings(monkeypatch: pytest.MonkeyPatch
             sarvam_api_key=SimpleNamespace(get_secret_value=lambda: "fake-sarvam-key"),
             backup_llm_api_key=SimpleNamespace(get_secret_value=lambda: "fake-backup-key"),
             start_language="hi",
+            stt_rotate_minutes=2.0,
         ),
     )
     # main() writes os.environ directly; this makes monkeypatch restore the key afterwards.
     monkeypatch.setenv("BACKUP_LLM_API_KEY", "")
+    monkeypatch.setenv("STT_ROTATE_MINUTES", "25")
     monkeypatch.setattr(main_module, "run_agent", lambda mode: None)
     monkeypatch.setattr(sys, "argv", ["src.main", "dev"])
 
@@ -111,6 +113,7 @@ def test_startup_exports_loaded_livekit_settings(monkeypatch: pytest.MonkeyPatch
     assert os.environ["SARVAM_API_KEY"] == "fake-sarvam-key"
     assert os.environ["BACKUP_LLM_API_KEY"] == "fake-backup-key"
     assert os.environ["START_LANGUAGE"] == "hi"
+    assert os.environ["STT_ROTATE_MINUTES"] == "2.0"
 
 
 def test_unknown_scenario_names_file_and_field() -> None:

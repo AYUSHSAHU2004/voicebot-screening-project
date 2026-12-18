@@ -28,6 +28,7 @@ from src.llm_processor import PresaleAgent
 from src.logging_setup import configure_logging, reset_conversation_id, set_conversation_id
 from src.silence_handler import SilenceHandler
 from src.stt_engine import build_noise_filter
+from src.stt_rotation import SttRotation
 
 
 def record_spoken_assistant(
@@ -138,6 +139,7 @@ async def run_call(
     noise_filter_factory: Callable[..., object] = build_noise_filter,
     session_factory: Callable[..., AgentSession] = AgentSession,
     record_dir: Path | str | None = None,
+    stt_rotate_minutes: float | None = None,
 ) -> ConversationContext:
     """Join the caller's room, run the call until it ends, then save its record."""
     selected = scenario or load_scenario()
@@ -146,6 +148,13 @@ async def run_call(
     )
     if initial_language not in {"en", "hi"} or initial_language not in selected.languages:
         raise ValueError("START_LANGUAGE must be 'en' or 'hi' and exist in the scenario config")
+    rotate_minutes = (
+        stt_rotate_minutes
+        if stt_rotate_minutes is not None
+        else float(os.environ.get("STT_ROTATE_MINUTES", "25"))
+    )
+    if not 0 < rotate_minutes < 30:
+        raise ValueError("STT_ROTATE_MINUTES must be above 0 and below Sarvam's 30-minute limit")
     caller_left = asyncio.Event()
     caller_identity: str | None = None
     context: ConversationContext | None = None
@@ -166,6 +175,7 @@ async def run_call(
     session: AgentSession | None = None
     silence: SilenceHandler | None = None
     failures: ServiceFailureHandler | None = None
+    rotation: SttRotation | None = None
     provider_services: list[object] = []
     log_token: Token[str | None] | None = None
 
@@ -281,6 +291,16 @@ async def run_call(
             transcript_logger=logger,
             call_record_writer=record_writer,
         )
+        rotation = SttRotation(
+            context,
+            session,
+            rotate_after_seconds=rotate_minutes * 60,
+            quiet_wait_seconds=selected.reliability.stt_rotation_quiet_wait_seconds,
+            # Longer than the endpointing delay, so a caller turn still being committed is kept.
+            quiet_hold_seconds=selected.turn_handling.endpointing.max_delay + 0.5,
+            logger=logger,
+        )
+        session.on("agent_state_changed", rotation.on_agent_state_changed)
         noise_filter = noise_filter_factory(selected, logger)
         await session.start(
             agent=agent,
@@ -289,6 +309,7 @@ async def run_call(
                 audio_input=room_io.AudioInputOptions(noise_cancellation=noise_filter)
             ),
         )
+        rotation.start()
         greeting = selected.languages[initial_language].greeting
         speech = session.say(greeting)
         await speech.wait_for_playout()
@@ -302,6 +323,9 @@ async def run_call(
                 session.off("user_state_changed", silence.on_user_state_changed)
                 session.off("user_input_transcribed", silence.on_user_input_transcribed)
                 await silence.aclose()
+            if rotation is not None:
+                session.off("agent_state_changed", rotation.on_agent_state_changed)
+                await rotation.aclose()
             if failures is not None:
                 session.off("error", failures.on_session_error)
                 session.off("close", on_session_close)

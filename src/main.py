@@ -19,6 +19,7 @@ def main() -> None:
     if settings.backup_llm_api_key is not None:
         os.environ["BACKUP_LLM_API_KEY"] = settings.backup_llm_api_key.get_secret_value()
     os.environ["START_LANGUAGE"] = settings.start_language
+    os.environ["STT_ROTATE_MINUTES"] = str(settings.stt_rotate_minutes)
     mode = sys.argv[1] if len(sys.argv) > 1 else "console"
     if mode not in {"console", "dev", "start"}:
         raise SystemExit("Usage: python -m src.main [console|dev|start]")

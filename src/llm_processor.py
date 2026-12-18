@@ -203,9 +203,16 @@ class PresaleAgent(Agent):
         transcript_logger: logging.Logger | None = None,
         booking_db_path: Path | str | None = None,
         call_record_writer: CallRecordWriter | None = None,
+        chat_ctx: llm.ChatContext | None = None,
+        stt_stream_number: int = 1,
     ) -> None:
-        """Configure the LLM agent with the selected scenario and saved call history."""
+        """Configure the LLM agent with the selected scenario and saved call history.
+
+        chat_ctx and stt_stream_number are for a successor agent (see successor()); a new call
+        builds its chat context from the ConversationContext and starts at stream 1.
+        """
         self.conversation_context = context
+        self.stt_stream_number = stt_stream_number
         self.scenario = scenario
         self.llm_model = llm_model or build_llm(scenario)
         self.seen_utterance_ids: set[str] = set()
@@ -224,8 +231,29 @@ class PresaleAgent(Agent):
         super().__init__(
             instructions=build_system_prompt(scenario),
             llm=self.llm_model,
-            chat_ctx=build_chat_context(context),
+            chat_ctx=chat_ctx if chat_ctx is not None else build_chat_context(context),
         )
+
+    def successor(self) -> "PresaleAgent":
+        """Return a fresh agent that carries this call on, for a new transcription stream.
+
+        It shares the ConversationContext (language, counters, lead and booking state), the LLM,
+        the record writer and the transcripts already seen, and copies this agent's chat history
+        with its tool calls. The voice belongs to the session, so it is unchanged. It has no
+        on_enter, so it does not greet.
+        """
+        agent = PresaleAgent(
+            self.conversation_context,
+            self.scenario,
+            llm_model=self.llm_model,
+            transcript_logger=self.transcript_logger,
+            booking_db_path=self.booking_db_path,
+            call_record_writer=self.call_record_writer,
+            chat_ctx=self.chat_ctx.copy(),
+            stt_stream_number=self.stt_stream_number + 1,
+        )
+        agent.seen_utterance_ids = self.seen_utterance_ids
+        return agent
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
@@ -783,6 +811,13 @@ class PresaleAgent(Agent):
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncGenerator[stt.SpeechEvent, None]:
         """Save final caller speech and log its language decision before forwarding events."""
+        # LiveKit calls this once per transcription pipeline, and the default node below opens
+        # a new STT stream for it, so this line marks each new Sarvam stream (Phase 28).
+        self.transcript_logger.info(
+            "stt_stream_opened stream=%d language=%s",
+            self.stt_stream_number,
+            self.conversation_context.current_language,
+        )
         async for event in Agent.default.stt_node(self, audio, model_settings):
             stored = handle_transcript_event(
                 self.conversation_context,

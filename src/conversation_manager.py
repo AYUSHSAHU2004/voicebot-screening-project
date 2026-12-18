@@ -60,6 +60,8 @@ class _ConversationRuntime:
     quota_error_logged: bool = False
     service_failure_reason: str | None = None
     service_failure_task: asyncio.Task[Any] | None = None
+    stt_handovers: int = 0
+    stt_rotation_task: asyncio.Task[Any] | None = None
 
 
 @dataclass

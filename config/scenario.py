@@ -287,6 +287,7 @@ class ReliabilityConfig(StrictModel):
     hold_phrase: LocalizedLine
     apology: LocalizedLine
     apology_audio: ApologyAudio
+    stt_rotation_quiet_wait_seconds: float = Field(gt=0)
 
 
 class ScenarioLimits(StrictModel):

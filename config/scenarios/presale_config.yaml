@@ -876,3 +876,7 @@ reliability:
   apology_audio:
     en: assets/apology_en.wav
     hi: assets/apology_hi.wav
+  # Phase 28. Sarvam ends a transcription session at 30 minutes, so the call hands over to a new
+  # agent (and a new stream) every STT_ROTATE_MINUTES (.env, default 25) at a quiet moment. If
+  # none comes within this many seconds, it hands over at the end of the next bot reply.
+  stt_rotation_quiet_wait_seconds: 180

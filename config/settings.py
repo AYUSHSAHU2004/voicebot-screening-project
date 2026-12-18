@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     sarvam_api_key: SecretStr = Field(min_length=1)
     backup_llm_api_key: SecretStr | None = None
     start_language: Literal["en", "hi"] = "en"
+    # Sarvam ends a transcription session at 30 minutes; hand over to a new stream before that.
+    stt_rotate_minutes: float = Field(default=25, gt=0, lt=30)
 
 
 def load_settings(env_file: Path | str | None = DEFAULT_ENV_FILE) -> Settings:

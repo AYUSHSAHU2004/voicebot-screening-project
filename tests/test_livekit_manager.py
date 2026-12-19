@@ -34,7 +34,17 @@ class FakeSpeech:
             SimpleNamespace(item=ChatMessage(role="assistant", content=[self.session.spoken[-1]])),
         )
         self.session.playout_completed.set()
-        if self.session.disconnect_after_speech:
+        for text in self.session.scripted_user_turns:
+            agent_context = getattr(self.session.agent, "conversation_context", None)
+            if agent_context is not None:
+                agent_context.add_user_turn(text, "en")
+            self.session.emit(
+                "conversation_item_added",
+                SimpleNamespace(item=ChatMessage(role="user", content=[text])),
+            )
+        if self.session.close_with_error:
+            self.session.emit("close", SimpleNamespace(reason=SimpleNamespace(value="error")))
+        elif self.session.disconnect_after_speech:
             self.room.emit(
                 "participant_disconnected", SimpleNamespace(identity=self.caller_identity)
             )
@@ -54,6 +64,8 @@ class FakeSession:
         self.agent: object | None = None
         self.listeners: dict[str, object] = {}
         self.disconnect_after_speech = True
+        self.close_with_error = False
+        self.scripted_user_turns: list[str] = []
         self.playout_completed = asyncio.Event()
 
     async def start(self, **kwargs: object) -> None:
@@ -245,6 +257,66 @@ def test_transcript_events_save_only_unique_nonempty_finals_in_order(
     assert all(turn["role"] == "user" for turn in context.conversation_history)
     assert context.turn_count == 2
     assert "Partial transcript: CallSathi go" in caplog.text
+
+
+def test_summary_is_requested_after_a_call_ends_with_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A call ending in a service error still gets its one post-call summary request."""
+    import src.livekit_manager as manager
+
+    scenario = load_scenario("presale")
+    room = FakeRoom("summary-error-room")
+    session = FakeSession()
+    session.close_with_error = True
+    session.scripted_user_turns = ["I run a dental clinic.", "We miss appointments."]
+    calls: list[tuple[int, object]] = []
+    expected_summary = {
+        "summary": "The caller runs a dental clinic and misses appointments.",
+        "needs": ["Fewer missed appointments"],
+        "objections": [],
+        "next_step": None,
+        "interest_level": "medium",
+    }
+
+    class FakeJobContext:
+        """Supply one caller and a room whose session will error after two turns."""
+
+        def __init__(self) -> None:
+            self.room = room
+
+        async def wait_for_participant(self) -> SimpleNamespace:
+            """Return the test caller participant."""
+            return SimpleNamespace(identity="caller-1")
+
+    async def fake_summarize(
+        context: ConversationContext, model: object, selected: object, logger: object
+    ) -> dict[str, object] | None:
+        """Record the after-call invocation and return the test summary."""
+        del selected, logger
+        calls.append((context.turn_count, model))
+        return expected_summary
+
+    monkeypatch.setattr(manager, "summarize_call", fake_summarize)
+
+    context = asyncio.run(
+        run_call(
+            FakeJobContext(),
+            scenario,
+            tts_factory=lambda language, selected: (language, selected),
+            stt_factory=lambda selected: selected,
+            llm_factory=lambda selected: selected,
+            session_factory=lambda **_kwargs: session,
+            record_dir=tmp_path / "logs",
+        )
+    )
+
+    record = json.loads((tmp_path / "logs" / "summary-error-room.json").read_text("utf-8"))
+    assert context.turn_count == 2
+    assert record["ended_reason"] == "service_failure"
+    assert record["call_summary"] == expected_summary
+    assert len(calls) == 1
+    assert calls[0][0] == 2
 
 
 def test_spoken_assistant_event_saves_actual_text_once() -> None:

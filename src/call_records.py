@@ -290,8 +290,9 @@ class CallRecordWriter:
         end_time: datetime,
         duration_seconds: float,
         ended_reason: str,
+        call_summary: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
-        """Write any missing turn lines, then the call_end line, then the final JSON."""
+        """Write missing turn lines, the optional summary, and the final JSON record."""
         for _ in range(2):
             for history_index in range(len(self.context.conversation_history)):
                 self.schedule_turn(history_index)
@@ -307,6 +308,7 @@ class CallRecordWriter:
             end_time=end_iso,
             duration_seconds=duration_seconds,
             ended_reason=ended_reason,
+            call_summary=call_summary,
         )
         end_event = {
             "record_type": "call_end",
@@ -315,6 +317,7 @@ class CallRecordWriter:
             "duration_seconds": payload["duration_seconds"],
             "ended_reason": ended_reason,
             "context_snapshot": snapshot,
+            "call_summary": payload["call_summary"],
         }
         await self._append_event(end_event)
         await asyncio.to_thread(_write_final_json, self.json_path, payload)
@@ -416,6 +419,8 @@ def recover_jsonl(
         end_time = str(call_end.get("end_time") or call_end.get("timestamp"))
         duration_seconds = float(call_end.get("duration_seconds") or 0.0)
         ended_reason = str(call_end.get("ended_reason") or "agent_stopped")
+        raw_summary = call_end.get("call_summary")
+        call_summary = raw_summary if isinstance(raw_summary, Mapping) else None
     else:
         rebuilt = _snapshot_from_turn_lines(events)
         if rebuilt is None:
@@ -424,11 +429,13 @@ def recover_jsonl(
         end_time = _last_event_timestamp(events, snapshot)
         duration_seconds = _recovered_duration(snapshot, end_time)
         ended_reason = "recovered_after_crash"
+        call_summary = None
     payload = _build_payload_from_snapshot(
         snapshot,
         end_time=end_time,
         duration_seconds=duration_seconds,
         ended_reason=ended_reason,
+        call_summary=call_summary,
     )
     destination = Path(output_path) if output_path is not None else source.with_suffix(".json")
     _write_final_json(destination, payload)
@@ -496,8 +503,9 @@ def _build_payload_from_snapshot(
     end_time: str,
     duration_seconds: float,
     ended_reason: str,
+    call_summary: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """Give a normal save and a crash recovery the same final-record shape."""
+    """Give normal saves and recovery the same final-record shape, including a summary."""
     payload = dict(context_snapshot)
     runtime_data = payload.pop("_runtime", {})
     if not isinstance(runtime_data, Mapping):
@@ -516,6 +524,7 @@ def _build_payload_from_snapshot(
             "booking_reference": runtime_data.get("latest_booking_reference"),
             "false_interruptions": runtime_data.get("false_interruption_count", 0),
             "stt_handovers": runtime_data.get("stt_handovers", 0),
+            "call_summary": dict(call_summary) if call_summary is not None else None,
         }
     )
     return sanitize_record(payload)

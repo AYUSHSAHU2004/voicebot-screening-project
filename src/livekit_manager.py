@@ -13,6 +13,7 @@ from livekit.agents import AgentServer, AgentSession, JobContext, cli, llm, room
 from config.scenario import ScenarioConfig, load_scenario
 from src.audit import schedule_exchange_audit, wait_for_pending_audits
 from src.call_records import CallRecordWriter, claim_conversation_id
+from src.call_summary import summarize_call
 from src.conversation_manager import ConversationContext
 from src.fallback import (
     APOLOGY_PROVIDER,
@@ -377,7 +378,18 @@ async def run_call(
                         if call_start_monotonic is not None
                         else 0.0
                     )
-                    await record_writer.finalize(end_time, duration, ended_reason)
+                    call_summary = await summarize_call(
+                        context,
+                        services.get("llm"),
+                        selected,
+                        logger,
+                    )
+                    await record_writer.finalize(
+                        end_time,
+                        duration,
+                        ended_reason,
+                        call_summary=call_summary,
+                    )
                 except Exception:
                     logger.exception("call_record_finalize_failed")
         job_ctx.room.off("participant_disconnected", on_participant_disconnected)

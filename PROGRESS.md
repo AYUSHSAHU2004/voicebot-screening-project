@@ -1259,6 +1259,9 @@ approved.
 - [ ] Phase 36: Record English-only and Hindi-only calls, 20 language switches, 20 cross-language
   recall checks, the 50-reply tone/relevance ratings, the listener test and 100 voice-turn metrics.
   Complete the Phase 35 reliability measurements and save five qualifying full transcripts.
+- [ ] Phase 37: Complete three real calls with at least two caller turns and compare each saved
+  `call_summary` with its masked transcript. Include an error-ended call; verify a summary failure
+  saves null and logs the error, and a call with fewer than two caller turns is skipped.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.
 
@@ -1354,3 +1357,28 @@ The only failure is the outstanding Phase 34 `test_phase34_request_limiter_paces
 which observed equal start timestamps where it expects at least 4 ms. Repository Ruff check passed.
 The raw-number consistency test confirmed the rendered table, derived source JSON and source files
 agree. No LiveKit or Sarvam calls were made.
+
+## Phase 37 — IN PROGRESS
+
+Added `src/call_summary.py`. After hang-up, calls with at least two caller turns receive one LLM
+request for strict JSON: an English summary (at most three sentences), needs, objections, optional
+agreed next step, and low/medium/high interest. Phone and email details are masked before sending
+the transcript to the model. Every generated text field is passed through Gate 2; unattributed
+pricing and assistant promises are rejected. Invalid JSON, checker failures, timeouts and model
+errors log a failure and save `call_summary: null`. Calls with fewer than two caller turns skip the
+request.
+
+`CallRecordWriter` writes the summary to the final JSON and `call_end` JSONL event. Recovery keeps
+the summary for a normally completed call; a crash before summary creation recovers as null.
+
+Verification: focused tests **51 passed**. Full suite: **670 passed, 6 skipped, 1 failed**. The
+failure is the existing Phase 34 `test_phase34_request_limiter_paces_every_chat_start`, which
+observed equal timestamps where it expects at least 4 ms. Ruff check passed and all 73 Python files
+pass Ruff formatting.
+
+The requested three real-call examples are not available yet. Of the three saved calls, two have at
+least two caller turns and one ended `stt_unavailable` after a single caller turn, so Phase 37 must
+skip that one. The current tool shell has no Sarvam API key in its environment; `.env` was not opened
+or read. Run three qualifying calls in the configured agent environment, then compare each saved
+summary against its transcript. Phase 37 remains in progress until three qualifying examples are
+reviewed.

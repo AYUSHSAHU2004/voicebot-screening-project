@@ -159,6 +159,9 @@ out_of_scope:
       hi:
         - "हमारे customers discount के बारे में पूछते हैं।"
         - "हम discount से जुड़े सवालों को call topic के रूप में दर्ज करते हैं।"
+        - "क्या CallSathi appointments book कर सकती है?"
+        - "क्या CallSathi appointments reschedule कर सकती है?"
+        - "क्या CallSathi dental clinic के लिए उपयोगी हो सकती है?"
       roman_hi:
         - "hamare customers discount ke baare mein poochte hain"
         - "hum discount ke sawaalon ko call topic ke roop mein darj karte hain"
@@ -271,6 +274,7 @@ out_of_scope:
       hi:
         - "हम अपने product launch की planning कर रहे हैं।"
         - "हमारी team project dates की समीक्षा कर रही है।"
+        - "हम Google Calendar इस्तेमाल करते हैं और appointment calls automate करना चाहते हैं।"
       roman_hi:
         - "hum apne product launch ki planning kar rahe hain"
         - "hamari team project dates ki samiksha kar rahi hai"
@@ -327,6 +331,7 @@ out_of_scope:
       hi:
         - "हमारी team software options की तुलना अपनी ज़रूरतों से करती है।"
         - "Customers अक्सर अपने providers की तुलना करते हैं।"
+        - "क्या CallSathi Google Calendar के साथ काम करती है?"
       roman_hi:
         - "hamari team software options ki tulna apni zarooraton se karti hai"
         - "customers aksar apne providers ki tulna karte hain"
@@ -383,6 +388,9 @@ out_of_scope:
       hi:
         - "हमारी legal team compliance requirements की समीक्षा करती है।"
         - "हम अपनी compliance team को जानकारी देते रहते हैं।"
+        - "क्या यह customers के आम सवालों के जवाब दे सकती है?"
+        - "क्या यह English customer calls संभाल सकती है?"
+        - "हमारी clinic में रोज़ appointments की calls आती हैं।"
       roman_hi:
         - "hamari legal team compliance requirements ki samiksha karti hai"
         - "hum apni compliance team ko jaankari dete rehte hain"

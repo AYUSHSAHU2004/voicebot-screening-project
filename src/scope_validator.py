@@ -736,15 +736,27 @@ def _has_legal_commitment(normalized: str) -> bool:
 
 def _has_unapproved_integration(normalized: str, scenario: ScenarioConfig) -> bool:
     """Reject named external integrations unless an approved integration fact names them."""
-    if not _INTEGRATION_SIGNAL_RE.search(normalized):
+    signals = list(_INTEGRATION_SIGNAL_RE.finditer(normalized))
+    if not signals:
         return False
 
-    remaining = normalized
-    for integration_name in _approved_integration_names(scenario):
-        for start, end in _phrase_spans(remaining, integration_name):
-            remaining = _mask_spans(remaining, [(start, end)])
-    unknown_tokens = set(remaining.split()) - _INTEGRATION_FILLER_WORDS
-    return bool(unknown_tokens)
+    approved_names = _approved_integration_names(scenario)
+    for index, signal in enumerate(signals):
+        signal_text = signal.group(0)
+        if "के साथ" in signal_text or "ke saath" in signal_text:
+            # Hindi places the named service before the postposition.
+            segment = " ".join(normalized[: signal.start()].split()[-5:])
+        else:
+            next_start = signals[index + 1].start() if index + 1 < len(signals) else len(normalized)
+            segment = normalized[signal.end() : next_start]
+
+        for integration_name in approved_names:
+            for start, end in _phrase_spans(segment, integration_name):
+                segment = _mask_spans(segment, [(start, end)])
+        unknown_tokens = set(segment.split()) - _INTEGRATION_FILLER_WORDS
+        if unknown_tokens:
+            return True
+    return False
 
 
 def _approved_integration_names(scenario: ScenarioConfig) -> set[str]:

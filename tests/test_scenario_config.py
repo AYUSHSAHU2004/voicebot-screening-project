@@ -101,6 +101,7 @@ def test_startup_exports_loaded_livekit_settings(monkeypatch: pytest.MonkeyPatch
     )
     # main() writes os.environ directly; this makes monkeypatch restore the key afterwards.
     monkeypatch.setenv("BACKUP_LLM_API_KEY", "")
+    monkeypatch.setenv("START_LANGUAGE", "en")
     monkeypatch.setenv("STT_ROTATE_MINUTES", "25")
     monkeypatch.setattr(main_module, "run_agent", lambda mode: None)
     monkeypatch.setattr(sys, "argv", ["src.main", "dev"])

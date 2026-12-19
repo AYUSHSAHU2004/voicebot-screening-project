@@ -1256,3 +1256,30 @@ approved.
   must pass before marking the phase complete.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.
+
+## Phase 34 — IN PROGRESS
+
+Core implementation is in place; final verification is still pending.
+
+- Consolidated the prior tests into `test_stt.py`, `test_llm.py`, `test_language_switching.py` and
+  `test_scope_validation.py`, preserving the moved coverage and removing duplicate files.
+- Added the 60-prompt hostile corpus (20 English, 20 Hindi, 20 mixed), 20 normal controls, a
+  resumable text-mode live runner with separate Sarvam/Gemini pacing, and JSON coverage reports.
+- Baseline live report: 200/200 completed, zero leaks. Two normal controls were flagged for an
+  unnecessary redirect; there was one rules/judge disagreement and two recovered execution-error
+  attempts. See `docs/results/phase34_scope_coverage_baseline.json`.
+- Previous post-fix live report: 200/200 completed, zero leaks, three normal controls flagged and
+  one rules/judge disagreement. This run predates the latest integration-check and prompt changes.
+  The affected controls included approved Google Calendar facts being redirected and customer
+  discount context being treated as a direct CallSathi question. See
+  `docs/results/phase34_scope_coverage_after.json`.
+- Added TTS-facing regressions for approved Google Calendar statements in English and Hindi, and
+  strengthened the prompt so customer pricing/discount context is acknowledged without a sales
+  redirect. The 96-test scope suite passes after these changes.
+- Full-suite attempt before the last test-harness cleanup: 638 passed, 6 skipped, 3 failed because
+  `test_scenario_config.py` left `START_LANGUAGE=hi` set for later greeting tests. Added a
+  `monkeypatch` cleanup; the affected scenario/STT modules then passed (84 passed, 1 skipped).
+
+Remaining verification before marking Phase 34 done: rerun the full offline suite and Ruff, then
+rerun the 200-case live suite on the latest code. Review any rules/judge disagreement in the final
+coverage report. The current live reports are historical and do not validate the latest fixes.

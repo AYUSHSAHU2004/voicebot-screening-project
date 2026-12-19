@@ -1,0 +1,89 @@
+{
+  "source_glob": "logs/fake-caller-*.json",
+  "calls": [
+    {
+      "source_file": "fake-caller-20261218T184237Z-4be78f.json",
+      "conversation_id": "fake-caller-20261218T184237Z-4be78f",
+      "duration_seconds": 317.859,
+      "ended_reason": "caller_left",
+      "caller_turn_count": 20,
+      "assistant_reply_count": 21,
+      "paired_reply_count": 20,
+      "caller_languages": [
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi"
+      ],
+      "caller_language_switches": 1,
+      "matching_switch_replies": 0
+    },
+    {
+      "source_file": "fake-caller-20261218T185347Z-626c2d.json",
+      "conversation_id": "fake-caller-20261218T185347Z-626c2d",
+      "duration_seconds": 44.25,
+      "ended_reason": "stt_unavailable",
+      "caller_turn_count": 1,
+      "assistant_reply_count": 3,
+      "paired_reply_count": 1,
+      "caller_languages": [
+        "en"
+      ],
+      "caller_language_switches": 0,
+      "matching_switch_replies": 0
+    },
+    {
+      "source_file": "fake-caller-20261218T190154Z-90499e.json",
+      "conversation_id": "fake-caller-20261218T190154Z-90499e",
+      "duration_seconds": 316.594,
+      "ended_reason": "caller_left",
+      "caller_turn_count": 22,
+      "assistant_reply_count": 21,
+      "paired_reply_count": 19,
+      "caller_languages": [
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi"
+      ],
+      "caller_language_switches": 1,
+      "matching_switch_replies": 0
+    }
+  ],
+  "successful_call_count": 2,
+  "total_call_count": 3
+}

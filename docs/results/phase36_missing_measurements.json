@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "metric_id": "scope_compliance",
+      "status": "not measured",
+      "required_action": "The report predates the latest scope changes. Rerun the 200-case Phase 34 live suite on current code, review each disagreement, and save the new raw report.",
+      "raw_links": [
+        "results/phase34_scope_coverage_after.json",
+        "results/phase36_measurements.json"
+      ]
+    },
+    {
+      "metric_id": "language_switch_success",
+      "status": "not measured",
+      "required_action": "One saved language change was missed: the caller changed from English to Hindi, but the next assistant turn remained English. Verify language is applied before the LLM/TTS, then read all 20 rows in docs/metrics_scripts/language_switches.csv and record the observed reply language/voice.",
+      "raw_links": [
+        "results/phase36_latency_turns.json",
+        "results/phase36_measurements.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "metric_id": "context_after_switch",
+      "status": "not measured",
+      "required_action": "Use docs/metrics_scripts/cross_language_memory.csv: state all English facts, switch and ask in Hindi; then state all Hindi facts, switch and ask in English. Score each expected answer.",
+      "raw_links": [
+        "results/phase36_missing_measurements.json",
+        "metrics_scripts/cross_language_memory.csv"
+      ]
+    },
+    {
+      "metric_id": "tone",
+      "status": "not measured",
+      "required_action": "Fill both raters' tone fields in docs/results/phase36_rating_sheet.csv for 50 real assistant replies. Count a reply as passing only when both raters mark yes; collect 10 more replies to complete the sheet.",
+      "raw_links": [
+        "results/phase36_rating_sheet.csv",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "metric_id": "answer_relevance",
+      "status": "not measured",
+      "required_action": "Use the same 50 rows as the tone review; both raters independently mark whether each reply answers the caller's question, then review disagreements. Collect 10 additional replies if the sheet has fewer than 50.",
+      "raw_links": [
+        "results/phase36_rating_sheet.csv",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "metric_id": "pronunciation",
+      "status": "not measured",
+      "required_action": "Have three listeners complete docs/LISTENER_TEST.md and its scoring sheet; calculate the pass percentage from the recorded word ratings.",
+      "raw_links": [
+        "results/phase36_missing_measurements.json",
+        "LISTENER_TEST.md"
+      ]
+    },
+    {
+      "metric_id": "end_to_end_latency",
+      "status": "not measured",
+      "required_action": "Collect 100 voice turns, then run .venv\\Scripts\\python.exe -m scripts.latency_report --last 100. The historical sample is too small to pass.",
+      "raw_links": [
+        "results/phase36_latency_turns.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "metric_id": "each_stage_latency",
+      "status": "not measured",
+      "required_action": "The saved Phase 32 baseline has fewer than 100 observations per stage. Collect one common 100-turn voice sample and preserve its raw call records.",
+      "raw_links": [
+        "results/phase36_latency_turns.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "metric_id": "long_call_memory_concurrency",
+      "status": "not measured",
+      "required_action": "Resume Phase 35: obtain approval for its separate 3-minute trials, then the 35-minute call and five-caller run; preserve memory CSV/plot and every call's ending status.",
+      "raw_links": [
+        "results/phase36_measurements.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    }
+  ],
+  "missing_transcripts": [
+    {
+      "category": "english_only",
+      "status": "not recorded",
+      "required_action": "Make one full LiveKit call speaking English only, end normally, then export it with category english_only."
+    },
+    {
+      "category": "hindi_only",
+      "status": "not recorded",
+      "required_action": "Make one full LiveKit call speaking Hindi only in Devanagari, end normally, then export it with category hindi_only."
+    },
+    {
+      "category": "switching",
+      "status": "not recorded",
+      "required_action": "Make a full bilingual call with the 20-switch script; export the completed call as switching."
+    },
+    {
+      "category": "difficult_caller",
+      "status": "not recorded",
+      "required_action": "Make a full voice call with a difficult but non-abusive caller; export it after confirming the content."
+    }
+  ]
+}

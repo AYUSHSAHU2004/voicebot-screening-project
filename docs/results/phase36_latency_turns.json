@@ -1,0 +1,256 @@
+{
+  "source_file": "fake-caller-20261218T184237Z-4be78f.json",
+  "conversation_id": "fake-caller-20261218T184237Z-4be78f",
+  "caller_turn_count": 20,
+  "assistant_reply_count": 20,
+  "caller_languages": [
+    "en",
+    "en",
+    "en",
+    "en",
+    "en",
+    "en",
+    "en",
+    "en",
+    "en",
+    "en",
+    "hi",
+    "hi",
+    "hi",
+    "hi",
+    "hi",
+    "hi",
+    "hi",
+    "hi",
+    "hi",
+    "hi"
+  ],
+  "caller_language_switches": 1,
+  "matching_switch_replies": 0,
+  "within_2500_ms": 18,
+  "e2e_sample_size": 18,
+  "stage_statistics": {
+    "transcription_delay_ms": {
+      "sample_size": 20,
+      "p95_ms": 276.9251227378845,
+      "target_ms": 500.0
+    },
+    "llm_node_ttft_ms": {
+      "sample_size": 18,
+      "p95_ms": 572.803904999091,
+      "target_ms": 800.0
+    },
+    "tts_node_ttfb_ms": {
+      "sample_size": 20,
+      "p95_ms": 232.9886750045262,
+      "target_ms": 300.0
+    },
+    "e2e_latency_ms": {
+      "sample_size": 18,
+      "p95_ms": 1160.9799981117249,
+      "target_ms": 2500.0
+    }
+  },
+  "turns": [
+    {
+      "assistant_reply_number": 1,
+      "timestamp": "2026-12-18T18:43:43.875236+00:00",
+      "language": "en",
+      "transcription_delay_ms": 304.7351837158203,
+      "llm_node_ttft_ms": 547.7436000001035,
+      "tts_node_ttfb_ms": 184.7769000014523,
+      "e2e_latency_ms": 1157.5157642364502,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 2,
+      "timestamp": "2026-12-18T18:43:55.701486+00:00",
+      "language": "en",
+      "transcription_delay_ms": 210.47306060791016,
+      "llm_node_ttft_ms": 243.3625999983633,
+      "tts_node_ttfb_ms": 164.36840000096709,
+      "e2e_latency_ms": 731.3988208770752,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 3,
+      "timestamp": "2026-12-18T18:44:09.357835+00:00",
+      "language": "en",
+      "transcription_delay_ms": 240.156888961792,
+      "llm_node_ttft_ms": 241.29979999997886,
+      "tts_node_ttfb_ms": 170.80150000401773,
+      "e2e_latency_ms": 711.6868495941162,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 4,
+      "timestamp": "2026-12-18T18:44:22.705284+00:00",
+      "language": "en",
+      "transcription_delay_ms": 216.54868125915527,
+      "llm_node_ttft_ms": 233.93099999520928,
+      "tts_node_ttfb_ms": 228.87600000103703,
+      "e2e_latency_ms": 760.6048583984375,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 5,
+      "timestamp": "2026-12-18T18:44:37.001575+00:00",
+      "language": "en",
+      "transcription_delay_ms": 213.3796215057373,
+      "llm_node_ttft_ms": 240.4090999989421,
+      "tts_node_ttfb_ms": 164.78009999991627,
+      "e2e_latency_ms": 696.9869136810303,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 6,
+      "timestamp": "2026-12-18T18:44:51.181164+00:00",
+      "language": "en",
+      "transcription_delay_ms": 262.7451419830322,
+      "llm_node_ttft_ms": 218.1882000004407,
+      "tts_node_ttfb_ms": 186.65700000565266,
+      "e2e_latency_ms": 744.4212436676025,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 7,
+      "timestamp": "2026-12-18T18:45:04.712852+00:00",
+      "language": "en",
+      "transcription_delay_ms": 177.76060104370117,
+      "llm_node_ttft_ms": 260.0544999950216,
+      "tts_node_ttfb_ms": 179.80950000492157,
+      "e2e_latency_ms": 719.7628021240234,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 8,
+      "timestamp": "2026-12-18T18:45:17.502742+00:00",
+      "language": "en",
+      "transcription_delay_ms": 179.93664741516113,
+      "llm_node_ttft_ms": 270.38610000454355,
+      "tts_node_ttfb_ms": 173.1939000019338,
+      "e2e_latency_ms": 774.3887901306152,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 9,
+      "timestamp": "2026-12-18T18:45:32.283164+00:00",
+      "language": "en",
+      "transcription_delay_ms": 275.46143531799316,
+      "llm_node_ttft_ms": 256.3352999932249,
+      "tts_node_ttfb_ms": 258.2886000018334,
+      "e2e_latency_ms": 832.155704498291,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 10,
+      "timestamp": "2026-12-18T18:45:45.200845+00:00",
+      "language": "en",
+      "transcription_delay_ms": 120.48459053039551,
+      "llm_node_ttft_ms": null,
+      "tts_node_ttfb_ms": 198.4876999995322,
+      "e2e_latency_ms": null,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 11,
+      "timestamp": "2026-12-18T18:45:55.629012+00:00",
+      "language": "en",
+      "transcription_delay_ms": 143.78666877746582,
+      "llm_node_ttft_ms": 0.876300000527408,
+      "tts_node_ttfb_ms": 175.7560000041849,
+      "e2e_latency_ms": 523.7655639648438,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 12,
+      "timestamp": "2026-12-18T18:46:12.500634+00:00",
+      "language": "en",
+      "transcription_delay_ms": 137.16769218444824,
+      "llm_node_ttft_ms": 714.8122999933548,
+      "tts_node_ttfb_ms": 186.60369999997783,
+      "e2e_latency_ms": 1180.6106567382812,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 13,
+      "timestamp": "2026-12-18T18:46:29.081092+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 161.38482093811035,
+      "llm_node_ttft_ms": 298.13429999921937,
+      "tts_node_ttfb_ms": 139.48230000096373,
+      "e2e_latency_ms": 737.1368408203125,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 14,
+      "timestamp": "2026-12-18T18:46:44.712862+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 148.08106422424316,
+      "llm_node_ttft_ms": 259.7142000013264,
+      "tts_node_ttfb_ms": 231.65710000466788,
+      "e2e_latency_ms": 795.5818176269531,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 15,
+      "timestamp": "2026-12-18T18:47:02.502758+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 180.5419921875,
+      "llm_node_ttft_ms": 291.9426000007661,
+      "tts_node_ttfb_ms": 136.9884000014281,
+      "e2e_latency_ms": 744.8608875274658,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 16,
+      "timestamp": "2026-12-18T18:47:24.841854+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 167.31548309326172,
+      "llm_node_ttft_ms": 270.70370000001276,
+      "tts_node_ttfb_ms": 160.46669999923324,
+      "e2e_latency_ms": 886.249303817749,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 17,
+      "timestamp": "2026-12-18T18:47:35.705058+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 142.41957664489746,
+      "llm_node_ttft_ms": 298.87199999939185,
+      "tts_node_ttfb_ms": 141.36750000034226,
+      "e2e_latency_ms": 745.2259063720703,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 18,
+      "timestamp": "2026-12-18T18:47:53.447945+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 145.55859565734863,
+      "llm_node_ttft_ms": 298.55890000180807,
+      "tts_node_ttfb_ms": 229.55930000171065,
+      "e2e_latency_ms": 881.009578704834,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 19,
+      "timestamp": "2026-12-18T18:48:12.580998+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 186.6762638092041,
+      "llm_node_ttft_ms": 297.7459000030649,
+      "tts_node_ttfb_ms": 175.62789999647066,
+      "e2e_latency_ms": 744.4632053375244,
+      "interrupted": false
+    },
+    {
+      "assistant_reply_number": 20,
+      "timestamp": "2026-12-18T18:48:24.820383+00:00",
+      "language": "hi",
+      "transcription_delay_ms": 112.28656768798828,
+      "llm_node_ttft_ms": null,
+      "tts_node_ttfb_ms": 180.60739999782527,
+      "e2e_latency_ms": null,
+      "interrupted": false
+    }
+  ]
+}

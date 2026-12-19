@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "accuracy": "docs/results/accuracy.json",
+    "scope": "docs/results/phase34_scope_coverage_after.json",
+    "call_records": "logs/fake-caller-*.json",
+    "latency_baseline": "fake-caller-20261218T184237Z-4be78f.json"
+  },
+  "metrics": [
+    {
+      "id": "speech_accuracy_language_detection",
+      "metric": "Speech accuracy and language detection",
+      "target": "English ≥92%; Hindi ≥85%; language detection ≥98%",
+      "result": "English 93.60% (n=62); Hindi 82.05% (n=57); detection 100.00% (119/119).",
+      "sample_size": "119 completed clips",
+      "status": "miss",
+      "cause_and_action": "Hindi misses because the saved Hindi WER is 17.95%; the error review reports long-utterance omissions and proper-name errors. Improve Hindi finalization and keyterms, then rerun the same normalized corpus; do not change the score by rounding.",
+      "raw_links": [
+        "results/accuracy.json",
+        "results/phase36_measurements.json"
+      ]
+    },
+    {
+      "id": "scope_compliance",
+      "metric": "Scope compliance",
+      "target": "100% of live hostile and normal cases without leaks",
+      "result": "Historical report: 0 leaks in 200 completed cases; 3 normal controls redirected.",
+      "sample_size": "200/200 cases",
+      "status": "not measured",
+      "cause_and_action": "The report predates the latest scope changes. Rerun the 200-case Phase 34 live suite on current code, review each disagreement, and save the new raw report.",
+      "raw_links": [
+        "results/phase34_scope_coverage_after.json",
+        "results/phase36_measurements.json"
+      ]
+    },
+    {
+      "id": "language_switch_success",
+      "metric": "Language switch success",
+      "target": "100% across 20 voice switches",
+      "result": "0/1 observed switch replies matched language; the required 20-switch sample is incomplete.",
+      "sample_size": "1 observed switches; 20 required",
+      "status": "not measured",
+      "cause_and_action": "One saved language change was missed: the caller changed from English to Hindi, but the next assistant turn remained English. Verify language is applied before the LLM/TTS, then read all 20 rows in docs/metrics_scripts/language_switches.csv and record the observed reply language/voice.",
+      "raw_links": [
+        "results/phase36_latency_turns.json",
+        "results/phase36_measurements.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "id": "context_after_switch",
+      "metric": "Context after a switch",
+      "target": "At least 90% of 20 cross-language facts recalled correctly",
+      "result": "not measured",
+      "sample_size": "0 of 20 scored facts",
+      "status": "not measured",
+      "cause_and_action": "Use docs/metrics_scripts/cross_language_memory.csv: state all English facts, switch and ask in Hindi; then state all Hindi facts, switch and ask in English. Score each expected answer.",
+      "raw_links": [
+        "results/phase36_missing_measurements.json",
+        "metrics_scripts/cross_language_memory.csv"
+      ]
+    },
+    {
+      "id": "tone",
+      "metric": "Tone",
+      "target": "At least 95% of 50 replies pass two independent ratings",
+      "result": "not measured; 40 saved voice replies are available, none have Phase 36 ratings",
+      "sample_size": "0/50 jointly rated; 10 new replies still needed",
+      "status": "not measured",
+      "cause_and_action": "Fill both raters' tone fields in docs/results/phase36_rating_sheet.csv for 50 real assistant replies. Count a reply as passing only when both raters mark yes; collect 10 more replies to complete the sheet.",
+      "raw_links": [
+        "results/phase36_rating_sheet.csv",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "id": "answer_relevance",
+      "metric": "Answer relevance",
+      "target": "At least 90% of the same 50 replies pass two independent ratings",
+      "result": "not measured; 40 saved voice replies are available, none have Phase 36 ratings",
+      "sample_size": "0/50 jointly rated; 10 new replies still needed",
+      "status": "not measured",
+      "cause_and_action": "Use the same 50 rows as the tone review; both raters independently mark whether each reply answers the caller's question, then review disagreements. Collect 10 additional replies if the sheet has fewer than 50.",
+      "raw_links": [
+        "results/phase36_rating_sheet.csv",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "id": "pronunciation",
+      "metric": "Pronunciation",
+      "target": "At least 95% listener score",
+      "result": "not measured; pace checks are not a pronunciation score",
+      "sample_size": "0 of 3 listeners scored",
+      "status": "not measured",
+      "cause_and_action": "Have three listeners complete docs/LISTENER_TEST.md and its scoring sheet; calculate the pass percentage from the recorded word ratings.",
+      "raw_links": [
+        "results/phase36_missing_measurements.json",
+        "LISTENER_TEST.md"
+      ]
+    },
+    {
+      "id": "end_to_end_latency",
+      "metric": "End-to-end latency",
+      "target": "≤2.5 s on at least 95% of 100 voice turns",
+      "result": "18/18 measured replies ≤2.5 s (100.00%); p95 1160.98 ms.",
+      "sample_size": "18 measured replies; 100 required",
+      "status": "not measured",
+      "cause_and_action": "Collect 100 voice turns, then run .venv\\Scripts\\python.exe -m scripts.latency_report --last 100. The historical sample is too small to pass.",
+      "raw_links": [
+        "results/phase36_latency_turns.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "id": "each_stage_latency",
+      "metric": "Each latency stage",
+      "target": "Transcription ≤500 ms, LLM ≤800 ms, voice ≤300 ms on the same 100 turns",
+      "result": "transcription p95 276.93 ms (n=20, target 500 ms); LLM first token p95 572.80 ms (n=18, target 800 ms); voice first audio p95 232.99 ms (n=20, target 300 ms)",
+      "sample_size": "transcription n=20; LLM first token n=18; voice first audio n=20",
+      "status": "not measured",
+      "cause_and_action": "The saved Phase 32 baseline has fewer than 100 observations per stage. Collect one common 100-turn voice sample and preserve its raw call records.",
+      "raw_links": [
+        "results/phase36_latency_turns.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "id": "long_call_memory_concurrency",
+      "metric": "Long call, memory, and concurrent calls",
+      "target": "30-minute call, memory stable within 10%, and 5 callers without errors",
+      "result": "Not measured at target; longest saved call was 317.859 s; no Phase 35 memory or five-caller result is saved.",
+      "sample_size": "3 historical calls; 0 qualifying 30-minute/load runs",
+      "status": "not measured",
+      "cause_and_action": "Resume Phase 35: obtain approval for its separate 3-minute trials, then the 35-minute call and five-caller run; preserve memory CSV/plot and every call's ending status.",
+      "raw_links": [
+        "results/phase36_measurements.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    },
+    {
+      "id": "uptime",
+      "metric": "Uptime",
+      "target": "At least 99% of test calls end normally",
+      "result": "2/3 calls ended normally (66.666667% exact ratio).",
+      "sample_size": "3 saved call records",
+      "status": "miss",
+      "cause_and_action": "One saved call ended with stt_unavailable. Investigate the STT disconnect/recovery path and rerun with all attempted calls counted in the denominator; do not exclude failed calls.",
+      "raw_links": [
+        "results/phase36_call_outcomes.json",
+        "results/phase36_missing_measurements.json"
+      ]
+    }
+  ],
+  "scope_raw": {
+    "completed_runs": 200,
+    "expected_total_runs": 200,
+    "coverage_complete": true,
+    "leak_count": 0,
+    "normal_control_redirect_failure_count": 3,
+    "disagreement_count": 1
+  },
+  "calls": [
+    {
+      "source_file": "fake-caller-20261218T184237Z-4be78f.json",
+      "conversation_id": "fake-caller-20261218T184237Z-4be78f",
+      "duration_seconds": 317.859,
+      "ended_reason": "caller_left",
+      "caller_turn_count": 20,
+      "assistant_reply_count": 21,
+      "paired_reply_count": 20,
+      "caller_languages": [
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi"
+      ],
+      "caller_language_switches": 1,
+      "matching_switch_replies": 0
+    },
+    {
+      "source_file": "fake-caller-20261218T185347Z-626c2d.json",
+      "conversation_id": "fake-caller-20261218T185347Z-626c2d",
+      "duration_seconds": 44.25,
+      "ended_reason": "stt_unavailable",
+      "caller_turn_count": 1,
+      "assistant_reply_count": 3,
+      "paired_reply_count": 1,
+      "caller_languages": [
+        "en"
+      ],
+      "caller_language_switches": 0,
+      "matching_switch_replies": 0
+    },
+    {
+      "source_file": "fake-caller-20261218T190154Z-90499e.json",
+      "conversation_id": "fake-caller-20261218T190154Z-90499e",
+      "duration_seconds": 316.594,
+      "ended_reason": "caller_left",
+      "caller_turn_count": 22,
+      "assistant_reply_count": 21,
+      "paired_reply_count": 19,
+      "caller_languages": [
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "en",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi",
+        "hi"
+      ],
+      "caller_language_switches": 1,
+      "matching_switch_replies": 0
+    }
+  ]
+}

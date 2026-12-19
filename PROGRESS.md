@@ -1322,14 +1322,35 @@ and last-ten-minute memory within 10% of minute ten.
 
 ## Phase 36 — IN PROGRESS
 
-Added the provisional metrics snapshot to `docs/METRICS.md` and saved five source-backed transcript
-artifacts under `docs/transcripts/`. The files include two full mixed-language voice calls, one
-partial call that ended with `stt_unavailable`, one Phase 34 text-mode out-of-scope case, and one
-Phase 31 text-mode difficult-caller exchange. They are not five qualifying full voice transcripts;
-English-only and Hindi-only full calls are still missing.
+Built `scripts/metrics_report.py`, which reads the saved Phase 33 accuracy JSON, Phase 34 scope
+report, and Phase 32 voice-call records. It writes one row for each of the 11 Phase 36 metrics,
+plus raw derived JSON, the latency observations, call outcomes, missing-measurement actions, and
+source links under `docs/results/`. Pass/miss decisions compare the unrounded source values. A
+historical sample below the plan's sample size remains `not measured`, even if all its observed
+turns are below a latency target.
 
-The report carries forward measured Phase 33 accuracy, Phase 32 latency, historical Phase 31 tone,
-and Phase 34 scope results with their sample sizes and limitations. It records the Phase 35 memory,
-long-call and load measurements as pending because the user postponed those trials. The Phase 34
-latest-code run, voice switching/context checks, two-rater tone and relevance review, pronunciation
-listener test, and 100-turn latency sample also remain outstanding. Phase 36 is not complete.
+Added `docs/metrics_scripts/language_switches.csv` (20 requested switches) and
+`cross_language_memory.csv` (20 fact questions across languages). The two-rater sheet has 50 rows:
+40 recorded assistant replies paired with caller turns and 10 empty rows for new replies. The
+transcript exporter masks phone/email details, rejects incomplete calls and checks language-only
+profiles; a switching transcript requires 20 caller language changes.
+
+`docs/transcripts/out_of_scope.md` is one completed LiveKit voice session with two restricted
+pricing questions; the caller audio was prerecorded Phase 33 audio. Four requested call types are
+still missing: English-only, Hindi-only, a 20-switch call, and a difficult-caller voice call. The
+prior partial and text-mode examples were moved to `docs/results/phase36_previous_transcript_artifacts/`
+and are not counted as real call transcripts. Phase 36 is not complete.
+
+Current measured results: English accuracy 93.60% (62 clips) and language detection 100% (119)
+meet their thresholds; Hindi accuracy 82.05% (57) misses 85%. The scope report is historical and
+not current-build evidence. One observed language change was missed (0/1); the sample is smaller
+than 20. Baseline end-to-end latency is 18/18 under 2.5 seconds but has only 18 values, and stage
+p95 values are based on 18–20 turns. Saved-call uptime is 2/3 (one ended `stt_unavailable`).
+Phase 35 reliability trials remain postponed. See `docs/METRICS.md` for causes, fixes and exact
+follow-up steps.
+
+Verification: Phase 36 focused tests **11 passed**; whole suite **660 passed, 6 skipped, 1 failed**.
+The only failure is the outstanding Phase 34 `test_phase34_request_limiter_paces_every_chat_start`,
+which observed equal start timestamps where it expects at least 4 ms. Repository Ruff check passed.
+The raw-number consistency test confirmed the rendered table, derived source JSON and source files
+agree. No LiveKit or Sarvam calls were made.

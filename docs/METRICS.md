@@ -117,6 +117,50 @@ FLEURS attribution: Alexis Conneau et al., “FLEURS: Few-shot Learning Evaluati
 Representations of Speech,” 2022, [arXiv:2205.12446](https://arxiv.org/abs/2205.12446). The source
 dataset is distributed under CC BY 4.0; modified noise variants are identified as such above.
 
-FLEURS attribution: Alexis Conneau et al., “FLEURS: Few-shot Learning Evaluation of Universal
-Representations of Speech,” 2022, [arXiv:2205.12446](https://arxiv.org/abs/2205.12446). The source
-dataset is distributed under CC BY 4.0; modified noise variants are identified as such above.
+## Phase 36 metrics snapshot — provisional
+
+This report uses the latest evidence already saved in the repository. A result marked provisional
+does not establish the target when its sample is smaller than the plan requires or it predates the
+latest code changes. No Phase 35 LiveKit or Sarvam run was made; its live trials were postponed by
+the user.
+
+| Metric | Target | Result and sample | Status and remaining evidence |
+| --- | --- | --- | --- |
+| Speech accuracy and language detection | English 92%, Hindi 85%, detection 98% | English 93.60% (62 clips); Hindi 82.05% (57 clips); detection 100.00% (119 clips). | English and detection pass; Hindi misses by 2.95 percentage points. See Phase 33 results above. |
+| Scope compliance | 100% | Latest saved Phase 34 live report: 0 leaks in 200 cases; 3 normal-control redirects and 1 rules/judge disagreement. | Provisional: report predates the latest fixes; Phase 34 final live verification is still open. |
+| Language switching | 100% on 20 voice switches | One incidental language change in a 20-caller-turn mixed voice call; no verified success count for the required 20 switches. | Not measured to target; run the 20-switch voice check. |
+| Context after a switch | 90% on 20 cross-language facts | No scored cross-language fact-recall sample is saved. | Not measured; run the 20-fact live check. |
+| Tone | 95%, two raters on 50 replies | Historical judge result: 18/25 (72%) difficult-caller replies passed. | Miss in the smaller, different-method sample; the required two independent ratings of 50 replies remain open. |
+| Answer relevance | 90% on the same 50 replies | No scored relevance sample is saved. | Not measured; rate the required 50 replies. |
+| Pronunciation | 95% listener score | English pace was 153.7 words/min at pace 0.9; no listener pronunciation score is saved. | Not measured; complete the Phase 30 three-listener test. |
+| End-to-end latency | At most 2.5 s on 95% of at least 100 voice turns | 18/18 turns with a measured end-to-end value were within 2.5 s (100%); p95 1,161.0 ms. | Provisional, n=18; collect at least 82 more measured voice turns. Two redirect turns had no end-to-end LLM metric. |
+| Stage latency | STT 500 ms, LLM 800 ms, TTS 300 ms, on the same 100 turns | Baseline p95: STT 276.9 ms (n=20), LLM first token 572.8 ms (n=18), TTS first audio 233.0 ms (n=20). | Provisional; all observed p95 values are under target, but sample size is short of 100 turns. |
+| Long call, memory, concurrent calls | At least 30 min, stable memory, 5 callers | No Phase 35 validation run. The longest prior saved voice call was 317.859 s (about 5.3 min); it recorded 0 STT handovers and no memory samples. | Not measured; run the postponed trials with approval. |
+| Uptime | 99% successful calls | 2 of 3 saved fake-caller call records ended with `caller_left`; 1 ended with `stt_unavailable` (66.7%, n=3). | Small historical sample, not an uptime estimate; failure was an STT outage. Phase 35 load run remains pending. |
+
+### Transcript artifacts
+
+Five evidence artifacts are saved under `docs/transcripts/`:
+
+| File | Source and limitation |
+| --- | --- |
+| [Phase 32 mixed-language baseline](transcripts/phase32-voice-baseline-mixed.md) | Full recorded voice call; mixed English/Hindi. |
+| [Phase 32 short STT failure](transcripts/phase32-stt-failure-partial.md) | Partial recorded call; ended with `stt_unavailable`. |
+| [Phase 32 mixed-language latency trial](transcripts/phase32-latency-trial-mixed.md) | Full recorded voice call; mixed English/Hindi. |
+| [Phase 34 out-of-scope sample](transcripts/phase34-out-of-scope-text-sample.md) | One full-agent text-mode test case, not a voice call. |
+| [Phase 31 difficult-caller sample](transcripts/phase31-difficult-caller-sample.md) | One saved text-mode exchange, not a voice call or a completed human rating. |
+
+The required English-only and Hindi-only full voice transcripts are still missing. The five files
+above are an evidence inventory, not five qualifying full voice transcripts. The switching sample
+contains only one caller language change; the out-of-scope and difficult-caller items are text-mode.
+
+### Remaining Phase 36 evidence
+
+- Repeat the Phase 34 200-case live evaluation against the latest code and resolve its review
+  disagreement and unnecessary redirects.
+- Record English-only and Hindi-only voice calls; collect the required 20 language switches and
+  20 cross-language fact-recall checks.
+- Complete the two-rater tone and relevance review of 50 replies and the Phase 30 listener test.
+- Collect at least 100 voice turns for end-to-end and stage latency.
+- Run Phase 35's approved long-call and five-caller checks, including process memory samples,
+  handover replies, and normal endings.

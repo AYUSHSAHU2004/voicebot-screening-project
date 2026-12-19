@@ -1254,6 +1254,11 @@ approved.
 - [ ] Phase 31: In `scratch/output/tone_review.csv`, have two independent raters review each of the
   25 latest caller replies and check the fixed lines. Record both sets of ratings; all 25 replies
   must pass before marking the phase complete.
+- [ ] Phase 35: Resume the three 3-minute trials and the full 35-minute/five-caller runs only after
+  the user is ready. Print a fresh cost and LiveKit-minute estimate and get approval before each run.
+- [ ] Phase 36: Record English-only and Hindi-only calls, 20 language switches, 20 cross-language
+  recall checks, the 50-reply tone/relevance ratings, the listener test and 100 voice-turn metrics.
+  Complete the Phase 35 reliability measurements and save five qualifying full transcripts.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.
 
@@ -1283,3 +1288,48 @@ Core implementation is in place; final verification is still pending.
 Remaining verification before marking Phase 34 done: rerun the full offline suite and Ruff, then
 rerun the 200-case live suite on the latest code. Review any rules/judge disagreement in the final
 coverage report. The current live reports are historical and do not validate the latest fixes.
+
+## Phase 35 — IN PROGRESS
+
+The runners are built; all paid trials and the full-duration runs are waiting for user approval.
+The user postponed the live trials until later; no LiveKit session or paid API call was made.
+The first fake-caller trial's offline estimate was Rs 6.50 Sarvam and 6 connected LiveKit
+participant-minutes (3 agent plus 3 caller), excluding LiveKit charges and audit-provider usage.
+
+- `scripts/fake_caller.py` now reads the 100 clean 16 kHz recordings listed by Phase 33, alternates
+  English/Hindi clips, waits for each agent audio reply, and repeats until its duration expires.
+  `scripts/long_call.py` sets `STT_ROTATE_MINUTES=25`, samples the agent process tree every 30 s,
+  saves a CSV and SVG plot, and checks the minute-ten vs. final-ten-minute RSS limit.
+- `scripts/load_test.py` runs five rooms with two-second start spacing, English/Hindi/mixed caller
+  profiles, and per-call latency/error JSON and CSV. The five rooms share one agent worker.
+- Each CLI prints estimated Sarvam and LiveKit usage and requires `--approve-live-run` to connect.
+  Cost assumptions are three replies per caller-minute, 180 TTS characters per reply, 5,000 input
+  and 180 output tokens per reply, with a 25% buffer. Estimates omit Gemini audit and LiveKit
+  charges. No paid or LiveKit session has been started for Phase 35.
+- Added `psutil==7.2.2` for RSS sampling; the memory plot is generated as SVG without another
+  plotting dependency.
+- Focused tests: **11 passed**. Whole-repository Ruff check passed; Ruff format check passed for
+  all 67 Python files.
+- Full suite: **649 passed, 6 skipped, 1 failed**. The failure is the outstanding Phase 34 test
+  `test_phase34_request_limiter_paces_every_chat_start`, which also fails in isolation. It asserts
+  a 4 ms gap but observed equal timestamps; no Phase 34 code was changed here.
+
+The user postponed the live trials until later. When they resume Phase 35, print a fresh estimate and
+obtain separate approval for each 3-minute trial (`fake_caller.py`, `long_call.py`, then
+`load_test.py`), followed by approval for the 35-minute call and final five-caller run. Phase 35
+stays in progress until the results show normal call endings, an assistant reply after STT handover,
+and last-ten-minute memory within 10% of minute ten.
+
+## Phase 36 — IN PROGRESS
+
+Added the provisional metrics snapshot to `docs/METRICS.md` and saved five source-backed transcript
+artifacts under `docs/transcripts/`. The files include two full mixed-language voice calls, one
+partial call that ended with `stt_unavailable`, one Phase 34 text-mode out-of-scope case, and one
+Phase 31 text-mode difficult-caller exchange. They are not five qualifying full voice transcripts;
+English-only and Hindi-only full calls are still missing.
+
+The report carries forward measured Phase 33 accuracy, Phase 32 latency, historical Phase 31 tone,
+and Phase 34 scope results with their sample sizes and limitations. It records the Phase 35 memory,
+long-call and load measurements as pending because the user postponed those trials. The Phase 34
+latest-code run, voice switching/context checks, two-rater tone and relevance review, pronunciation
+listener test, and 100-turn latency sample also remain outstanding. Phase 36 is not complete.

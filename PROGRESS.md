@@ -1150,6 +1150,51 @@ spend is Rs 40.17 of Rs 50.
 After restoring the provider default, the full suite passed: **625 passed, 5 skipped, 0 failed**.
 Ruff passed (`.venv\Scripts\python.exe -m ruff check .`).
 
+## Phase 33: speech and language accuracy (2026-12-19) — DONE WITH GAPS
+
+Built the public-data route requested in place of microphone recordings:
+- `scripts/prepare_public_stt_clips.py` downloads Google FLEURS `en_us` and `hi_in` test audio,
+  ranks suitable utterances, writes 50 clean clips per language, and adds 25 deterministic NumPy
+  fan-noise variants at 10 dB SNR. `tests/data/clips_script.csv` indexes all 125 evaluation items.
+- `scripts/record_clips.py` uses the public dataset by default and keeps microphone recording as an
+  optional route. WAV files exceed 20 MB total and are ignored by Git; the CSV remains tracked.
+- `src/stt_accuracy.py` normalizes both sides before `jiwer` WER, reports clean/noisy and language
+  groups, language-detection confusion counts, threshold sweeps, per-clip outcomes and resumable
+  attempt counts. The live test resumes saved clips in fresh 10-clip streams and never repeats a
+  successful clip.
+- `tests/test_stt.py` covers normalization, 10 dB noise generation, report grouping, threshold
+  decisions and resume state. `docs/METRICS.md` documents data licenses, normalization, results,
+  limitations and the worst examples. `docs/LATENCY.md` notes the US-accent FLEURS fallback.
+- Svarah was not downloadable without a Hugging Face access token, so English uses FLEURS `en_us`.
+  FLEURS has no stable speaker IDs; its gender labels are not counted as speaker identities.
+
+Live evaluation:
+- Estimated initial cost: ₹18.16. The user approved it and separately approved one retry (up to
+  ₹0.11). Attempt-adjusted estimate: ₹18.26 for 2,033 billed seconds. This is a list-price
+  estimate; the provider billing dashboard was not inspected.
+- All 125 clips were attempted. 119 returned transcripts; six failed after realtime WebSocket
+  timeouts/closes: `EN027_clean`, `HI006_clean`, `HI019_clean`, `HI021_clean`, `HI030_clean` and
+  `HI040_clean`. No clips remain unattempted. One previously failed clip was retried once and
+  recovered; other failed clips were not retried.
+- Word accuracy: English 93.60% (62 transcripts, target 92%, pass); Hindi 82.05% (57 transcripts,
+  target 85%, miss). By condition: English clean 93.55% (49), English noisy 93.78% (13), Hindi
+  clean 80.59% (45), Hindi noisy 87.12% (12). Language detection was correct for 119/119 (100%,
+  target 98%).
+- Confidence thresholds 0.50–0.90 each gave 0 wrong switches, 1 missed switch and 0 clarification
+  asks. Recommend 0.80, retaining the Phase 11 value; the one miss was a two-word English result
+  with no confidence, so none of the tested thresholds changed it.
+- The five worst clips and suggested next checks are listed in `docs/METRICS.md`; exact references
+  and transcripts are in `docs/results/accuracy.json`. No recognition model or VAD settings were
+  changed.
+
+Verification after the resume changes: **632 passed, 6 skipped, 0 failed** in the offline suite;
+Ruff check passed and all 75 Python files pass `ruff format --check`.
+
+**Status: DONE WITH GAPS.** Hindi overall word accuracy missed the 85% target, and six clips have
+no transcript because the realtime WebSocket closed. English and language detection met their
+targets. Keep the Phase 11 threshold at 0.80 until a Hindi/in-domain follow-up evaluation is
+approved.
+
 ## Deferred manual checks
 
 - [ ] Phase 11: Start in English, say a mixed Hindi-English sentence, and review the

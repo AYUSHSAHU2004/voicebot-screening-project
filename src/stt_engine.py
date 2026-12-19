@@ -50,13 +50,22 @@ def is_unclear_transcript(text: str, filler_words: LocalizedPhrases) -> bool:
 
 
 def build_stt(
-    scenario: ScenarioConfig | None = None, *, http_session: Any | None = None
+    scenario: ScenarioConfig | None = None,
+    *,
+    http_session: Any | None = None,
+    api_key: str | None = None,
 ) -> sarvam.STTRealtime:
     """Create the fast Sarvam realtime recognizer with automatic language identification.
 
     http_session, when given, is what the plugin opens its WebSockets with (a PacedSession).
+    api_key, when given, is passed directly to Sarvam without changing process environment.
     """
     selected = scenario or load_scenario()
+    client_options = {}
+    if http_session is not None:
+        client_options["http_session"] = http_session
+    if api_key is not None:
+        client_options["api_key"] = api_key
     return sarvam.STTRealtime(
         model="saaras:v4",
         stream_type="fast",
@@ -66,7 +75,7 @@ def build_stt(
         vad_sot_threshold=selected.noise_handling.vad_sot_threshold,
         vad_min_speech_ms=selected.noise_handling.vad_min_speech_ms,
         vad_min_silence_ms=selected.noise_handling.vad_min_silence_ms,
-        **({"http_session": http_session} if http_session is not None else {}),
+        **client_options,
     )
 
 

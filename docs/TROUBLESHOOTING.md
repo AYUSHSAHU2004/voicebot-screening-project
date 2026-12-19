@@ -3,13 +3,30 @@
 ## Project virtual environment points to a missing Python
 
 - **Symptom:** `.venv\Scripts\python.exe` failed with `No Python at ...`.
-- **Cause:** `.venv\pyvenv.cfg` pointed to a removed Python 3.12.16 interpreter under the old
-  per-user uv runtime directory. No Python 3.12 runtime or `py` launcher was initially available.
-- **Fix:** Installed the official Python install manager and its latest Windows-installable Python
-  3.12 runtime, Python 3.12.10 (3.12.16 has no Windows installer). Recreated the repository
-  `.venv` with `py -3.12 -m venv .venv` and installed `requirements.txt`, including pytest and
-  Ruff. Verified `.venv\Scripts\python.exe -V` reports Python 3.12.10. The locked old venv was
-  moved to `%TEMP%\MCUBE-broken-venv` before the clean recreation.
+- **Cause:** `.venv\pyvenv.cfg` pointed to a removed system Python 3.12.10. `py -0p` could not run
+  because the Python launcher was absent, `where.exe python` found no Python on PATH, and `winget`
+  was unavailable. `uv python list --only-installed` showed managed Python 3.12.16 and 3.14.2;
+  the old 3.12.10 path was stale.
+- **Fix:** Install uv from Astral's official PowerShell installer if needed, install managed Python
+  3.12, recreate `.venv` from that stable uv-managed runtime, and install project dependencies:
+
+  ```powershell
+  $env:UV_UNMANAGED_INSTALL = "$env:LOCALAPPDATA\Programs\uv"
+  Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+  $uv = "$env:LOCALAPPDATA\Programs\uv\uv.exe"
+  & $uv python install 3.12
+  $python312 = "$env:APPDATA\uv\python\cpython-3.12.16-windows-x86_64-none\python.exe"
+  Remove-Item -LiteralPath .venv -Recurse -Force
+  & $uv venv --python $python312 .venv
+  & $uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+  .venv\Scripts\python.exe -V
+  .venv\Scripts\python.exe -m pytest -q
+  .venv\Scripts\python.exe -m ruff check .
+  ```
+
+- **Current verified runtime:** Python 3.12.16, with `.venv\pyvenv.cfg` anchored to the
+  uv-managed 3.12 runtime rather than the removed system install. The full suite and Ruff passed
+  after environment repair; Phase 33's final checks are recorded in `PROGRESS.md`.
 
 ## English calls sometimes receive Hindi replies
 

@@ -1,5 +1,12 @@
 # Latency tuning
 
+## Phase 33 speech-dataset note
+
+The accuracy fallback uses FLEURS `en_us` because AI4Bharat Svarah requires a Hugging Face access
+token. FLEURS English uses US accents, not Indian-accented English; its results should not be
+compared directly with Indian-accent latency or speech quality. See `docs/METRICS.md` for the
+dataset license and source details.
+
 Goal: at least 95% of 50 caller turns start receiving a reply within 2.5 seconds. For each tuning
 step, change one setting, record 20 voice turns with the same caller/setup, then run:
 

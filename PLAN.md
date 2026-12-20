@@ -733,13 +733,13 @@ Make the code readable to a reviewer.
 
 Write the documents so a stranger can run the bot.
 
-- [ ] `README.md`: what it does, setup, run commands, how to switch scenario, known limits.
-- [ ] `docs/ARCHITECTURE.md`: system diagram and one call-flow diagram in Mermaid, plus why you made each choice.
-- [ ] `docs/SETUP.md`: numbered steps for Windows, Mac and Linux.
-- [ ] `docs/DEPLOYMENT.md`: local, Docker and cloud.
-- [ ] `docs/TROUBLESHOOTING.md`: the real problems you hit, as symptom, cause and fix.
-- [ ] Configuration reference: every environment variable and YAML field.
-- [ ] Roadmap: live agent handoff, phone calls, more languages, calendar integration.
+- [x] `README.md`: what it does, setup, run commands, how to switch scenario, known limits.
+- [x] `docs/ARCHITECTURE.md`: system diagram and one call-flow diagram in Mermaid, plus why you made each choice.
+- [x] `docs/SETUP.md`: numbered steps for Windows, Mac and Linux.
+- [x] `docs/DEPLOYMENT.md`: local, Docker and cloud.
+- [x] `docs/TROUBLESHOOTING.md`: the real problems you hit, as symptom, cause and fix.
+- [x] Configuration reference: every environment variable and YAML field.
+- [x] Roadmap: live agent handoff, phone calls, more languages, calendar integration.
 
 **Done when:** someone else clones the repo, follows the README and has a working call within 15 minutes.
 
@@ -756,7 +756,7 @@ Prepare the story you will tell the evaluators.
 7. What went wrong and how you fixed it, such as the 30-minute limit
 8. What comes next
 
-- [ ] Q&A document with likely questions: why Sarvam, why two gates, what happens when a provider fails, cost per call, how it would scale.
+- [x] Q&A document with likely questions: why Sarvam, why two gates, what happens when a provider fails, cost per call, how it would scale.
 
 **Done when:** you can present all eight slides within your time slot and answer each question without notes.
 

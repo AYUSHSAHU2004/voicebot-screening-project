@@ -1455,3 +1455,40 @@ and has a 150-second Compose grace period.
 
 Verification: full suite **682 passed, 6 skipped**; Ruff check passed. The initial venv permission
 error was the default sandbox blocking the launcher; both checks completed with elevated execution.
+
+## Phase 43 — DONE
+
+Rewrote the README from the running code and recorded results, scenario selection, how to join the
+agent, and current limits. Added architecture and speech-flow Mermaid diagrams with the main
+implementation choices, numbered Windows/macOS/Linux setup, local/Docker/cloud deployment notes,
+troubleshooting entries based on recorded failures, a configuration reference for every runtime
+environment variable and scenario field, and a roadmap for handoff, phone calls, more languages,
+and calendar integration. The docs state that Google Calendar is an approved product fact but is
+not connected in code, and that handoff, PSTN calling, hosted worker deployment, and sales/marketing
+scenario text are not complete.
+
+Followed the Windows setup in a temporary clean project copy. The existing Python launcher and uv
+command were not installed in this shell, so I used the working project Python **3.12.16** only to
+create the test environment. Installing `requirements-docker.txt` completed; pip reported no broken
+requirements, runtime imports succeeded, the settings checker accepted placeholder values without
+printing them, and the default presale scenario loaded. The temporary copy was removed afterwards.
+No real provider call was made during this docs pass; Phase 40's approved Docker smoke call remains
+the recorded live-call check. A call still requires valid LiveKit and Sarvam credentials.
+
+Verification: full suite **682 passed, 6 skipped**; Ruff check **passed**. No source code changed.
+
+## Phase 44 — IN PROGRESS
+
+Added [docs/SLIDES.md](docs/SLIDES.md) with eight evaluator slides, each with a point-first title,
+short on-slide text, and speaker notes. The results slide uses only METRICS.md values and names the
+Hindi-accuracy and uptime misses, the undersized latency sample, and the other unmeasured results.
+The scope slide labels the zero-leak report as historical and includes its normal-control redirects.
+
+Added [docs/QA.md](docs/QA.md) with 20 engineering questions and answers of at most three sentences,
+each linked to the implementation or measured report. This includes the weak spots, provider
+fallback limits, the unmeasured thousand-call scale question, and the incomplete cost-per-call
+evidence. File-link checks found no missing targets.
+
+Verification: full suite **682 passed, 6 skipped**; Ruff check **passed**. Evaluator practice is
+under way one question at a time; the presentation rehearsal is not complete until the answers have
+been reviewed.

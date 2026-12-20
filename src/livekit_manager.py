@@ -458,15 +458,15 @@ def pending_call_tasks(context: ConversationContext) -> list[asyncio.Task[object
     return [task for task in tasks if task is not None and not task.done()]
 
 
+async def run_agent_job(job_ctx: JobContext) -> None:
+    """Run one call for the assigned room job using an importable process entrypoint."""
+    await run_call(job_ctx)
+
+
 def create_server() -> AgentServer:
     """Create an AgentServer and register its room session handler."""
-    server = AgentServer()
-
-    @server.rtc_session(agent_name="callsathi")
-    async def entrypoint(job_ctx: JobContext) -> None:
-        """Run one call for the assigned room job."""
-        await run_call(job_ctx)
-
+    server = AgentServer(drain_timeout=90, shutdown_process_timeout=30)
+    server.rtc_session(run_agent_job, agent_name="callsathi")
     return server
 
 

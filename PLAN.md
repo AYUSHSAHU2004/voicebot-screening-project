@@ -696,11 +696,11 @@ Make the bot respond differently to an unhappy caller.
 
 Package the bot so it runs the same on any machine.
 
-- [ ] `Dockerfile`: slim Python base, pinned dependencies, non-root user, and `python -m src.main start` as the command.
-- [ ] `.dockerignore` that leaves out `.env`, `logs/`, recordings and the virtual environment.
-- [ ] Pass keys in when the container starts. Never copy them into the image.
-- [ ] Mount `logs/` and the SQLite file as a volume, so records survive a restart.
-- [ ] On shutdown, let live calls finish and save their records.
+- [x] `Dockerfile`: slim Python base, pinned dependencies, non-root user, and `python -m src.main start` as the command.
+- [x] `.dockerignore` that leaves out `.env`, `logs/`, recordings and the virtual environment.
+- [x] Pass keys in when the container starts. Never copy them into the image.
+- [x] Mount `logs/` and the SQLite file as a volume, so records survive a restart.
+- [x] On shutdown, let live calls finish and save their records.
 
 **Done when:** a call works against the container, and its record is still there after a restart.
 

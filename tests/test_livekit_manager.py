@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import pickle
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,8 +13,17 @@ from livekit.agents.llm.chat_context import ChatMessage
 
 from config.scenario import load_scenario
 from src.conversation_manager import ConversationContext
-from src.livekit_manager import record_spoken_assistant, run_call
+from src.livekit_manager import create_server, record_spoken_assistant, run_agent_job, run_call
 from src.stt_engine import handle_transcript_event
+
+
+def test_registered_job_entrypoint_is_importable_by_process_executor() -> None:
+    """Keep the Linux forkserver able to serialize and resolve the registered callback."""
+    assert pickle.loads(pickle.dumps(run_agent_job)) is run_agent_job
+    server = create_server()
+    assert server._entrypoint_fnc is run_agent_job
+    assert server._drain_timeout == 90
+    assert server._shutdown_process_timeout == 30
 
 
 class FakeSpeech:

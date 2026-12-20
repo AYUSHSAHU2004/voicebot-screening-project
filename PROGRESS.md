@@ -1423,8 +1423,35 @@ shorter reply, acknowledgement first and at most one question. Each spoken assis
 boolean `gentle_mode` in its conversation history and call record.
 
 Focused new tone tests cover activation, reset after two turns, per-turn recording, and late/missing
-labels. The requested scope and tone test command was attempted, but the project venv launcher
-returned `uv trampoline failed to spawn Python child process: permission denied`; pytest did not
-start. The full offline suite and Ruff also remain unverified for these edits. Manual English/Hindi
-voice checks and latency comparison are deferred. Phase 39 remains in progress until verification
-and the manual check are complete.
+labels. The requested scope and tone test command originally failed under the default sandbox. The
+full suite and Ruff were later run with elevated execution during Phase 40: **682 passed, 6
+skipped**, Ruff passed. Manual English/Hindi voice checks and latency comparison remain deferred.
+Phase 39 remains in progress until its manual check is complete.
+
+## Phase 40 — DONE
+
+Added a Python 3.12 slim Docker image using pinned runtime dependencies from
+`requirements-docker.txt`, running as UID/GID 10001. Added `.dockerignore`, Compose runtime
+environment loading, named volumes for `/app/logs` and `/app/data`, and evaluator commands in the
+README. `create_server()` sets a 90-second worker drain and 30-second job-process shutdown window;
+Compose allows 150 seconds for container shutdown. The installed LiveKit Agents 1.9.3 source in the
+image confirms both options exist. Non-root writes to both mount points succeeded.
+
+The first container job exposed a Linux process-spawn failure because the registered callback was
+nested inside `create_server()`. Moved it to module scope and added a regression test that checks it
+is picklable by the process executor and that the drain/cleanup limits are configured. After the
+fix, the worker registered with zero process initialization or pickling errors.
+
+Docker checks: `docker compose build callsathi` passed. Final image size was 316,714,801 bytes
+(about 302 MiB), with configured user `10001:10001`. The image scan passed: no `/app/.env` and no
+API-key assignment in `/app`. `docker compose config -q` passed. The non-root user can write to the
+logs and data paths.
+
+One approved short English LiveKit smoke call through the container heard the greeting and a spoken
+reply. After the caller left, the call produced one JSON and one JSONL record. Both non-empty files
+survived `docker compose restart`. The container remains running. The configured shutdown sequence
+stops new assignments, drains active calls for up to 90 seconds, allows 30 seconds for job cleanup,
+and has a 150-second Compose grace period.
+
+Verification: full suite **682 passed, 6 skipped**; Ruff check passed. The initial venv permission
+error was the default sandbox blocking the launcher; both checks completed with elevated execution.

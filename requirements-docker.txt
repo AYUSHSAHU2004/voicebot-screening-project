@@ -1,0 +1,8 @@
+# Runtime-only direct dependencies for the CallSathi container (Python 3.12).
+livekit-agents[sarvam]==1.9.3
+livekit-plugins-sarvam==1.9.3
+livekit-plugins-krisp==0.5.3
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+pyyaml==6.0.5

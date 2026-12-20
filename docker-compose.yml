@@ -1,0 +1,16 @@
+services:
+  callsathi:
+    build: .
+    image: callsathi:local
+    env_file:
+      - .env
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 150s
+    volumes:
+      - callsathi_logs:/app/logs
+      - callsathi_data:/app/data
+
+volumes:
+  callsathi_logs:
+  callsathi_data:

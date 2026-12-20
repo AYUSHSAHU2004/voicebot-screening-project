@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.git/
+.venv/
+venv/
+logs/
+recordings/
+console-recordings/
+scratch/
+data/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]

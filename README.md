@@ -1,8 +1,7 @@
 # CallSathi presale voicebot
 
 A voice agent on LiveKit Agents that talks to business callers in English and Hindi, using Sarvam
-for speech to text, the LLM and text to speech. Work in progress: the project skeleton and settings
-are in place; the voice pipeline is not built yet.
+for speech to text, the LLM and text to speech.
 
 ## Setup so far (Windows, PowerShell)
 
@@ -39,6 +38,24 @@ are in place; the voice pipeline is not built yet.
    ```powershell
    .venv\Scripts\python.exe scratch\check_keys.py
    ```
+
+## Run with Docker
+
+Install Docker Desktop or Docker Engine, copy `.env.example` to `.env`, and fill in the service
+credentials. Compose passes `.env` only at runtime. It keeps call logs and the SQLite data in named
+volumes. The container runs as a non-root user and drains active calls for up to 90 seconds on
+shutdown before saving their records.
+
+Evaluator commands:
+
+```powershell
+docker compose up --build -d
+docker compose logs -f callsathi
+```
+
+Container check: the LiveKit worker registered, and a short English smoke call heard the greeting
+and a spoken reply. Its call JSON and JSONL files remained in the named logs volume after a Compose
+restart. The image runs as a non-root user and has no `.env` file baked in.
 
 ## Development
 

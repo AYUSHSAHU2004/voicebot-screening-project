@@ -1131,6 +1131,40 @@ class PresaleAgent(Agent):
             return "Reply only in English."
         raise ValueError(f"Unsupported reply language {language!r}")
 
+    def _update_gentle_mode_from_previous_turn(self) -> bool:
+        """Consume only the previous caller turn's already saved sentiment, without waiting."""
+        context = self.conversation_context
+        runtime = context.runtime_state()
+        previous_turn_number = context.turn_count - 1
+        if previous_turn_number < 1 or previous_turn_number <= runtime.gentle_last_processed_turn:
+            return runtime.gentle_mode
+
+        caller_turns = [
+            turn for turn in context.conversation_history if turn.get("role") == "user"
+        ]
+        if previous_turn_number > len(caller_turns):
+            return runtime.gentle_mode
+
+        previous_turn = caller_turns[previous_turn_number - 1]
+        runtime.gentle_last_processed_turn = previous_turn_number
+        sentiment = previous_turn.get("sentiment")
+        if sentiment == "negative":
+            runtime.gentle_mode = True
+            runtime.gentle_nonnegative_streak = 0
+        elif sentiment in {"positive", "neutral"} and runtime.gentle_mode:
+            runtime.gentle_nonnegative_streak += 1
+            if runtime.gentle_nonnegative_streak >= 2:
+                runtime.gentle_mode = False
+                runtime.gentle_nonnegative_streak = 0
+        return runtime.gentle_mode
+
+    def _gentle_mode_instruction(self) -> str:
+        """Return the single short reply instruction used while gentle mode is active."""
+        return (
+            "GENTLE MODE: Keep this reply shorter than usual, acknowledge the caller's problem "
+            "first, and ask at most one question."
+        )
+
     def llm_node(
         self,
         chat_ctx: llm.ChatContext,
@@ -1139,6 +1173,7 @@ class PresaleAgent(Agent):
     ) -> AsyncGenerator[llm.ChatChunk | str | FlushSentinel, None]:
         """Stream only checked LLM sentences while preserving tool-call chunks."""
         runtime = self.conversation_context.runtime_state()
+        gentle_mode = self._update_gentle_mode_from_previous_turn()
         if runtime.pending_language_prompt is not None:
             prompt = runtime.pending_language_prompt
             runtime.pending_language_prompt = None
@@ -1152,6 +1187,8 @@ class PresaleAgent(Agent):
         instruction = self._language_instruction(self.conversation_context.current_language)
         instruction += "\n" + lead_capture_instruction(self.conversation_context, self.scenario)
         instruction += "\n" + booking_system_instruction(self.conversation_context, self.scenario)
+        if gentle_mode:
+            instruction += "\n" + self._gentle_mode_instruction()
         if runtime.pending_response_instruction is not None:
             instruction += " " + runtime.pending_response_instruction
             runtime.pending_response_instruction = None

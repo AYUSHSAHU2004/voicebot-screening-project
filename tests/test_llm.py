@@ -364,6 +364,113 @@ def _lead_capture_agent() -> tuple[
     return agent, context, scenario, fake_llm
 
 
+def _run_agent_llm_node(agent: PresaleAgent, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Run one LLM node with fake connection options and collect its text chunks."""
+    activity = SimpleNamespace(
+        session=SimpleNamespace(conn_options=SimpleNamespace(llm_conn_options=APIConnectOptions()))
+    )
+    monkeypatch.setattr(agent, "_get_activity_or_raise", lambda: activity)
+
+    async def collect_reply() -> list[str]:
+        """Collect the offline fake reply from the production LLM node."""
+        return [chunk async for chunk in agent.llm_node(agent.chat_ctx, [], ModelSettings())]
+
+    return asyncio.run(collect_reply())
+
+
+def _record_test_reply(context: ConversationContext, text: str, item_id: str) -> None:
+    """Record one fake assistant playout item using the production helper."""
+    item = ChatMessage(id=item_id, role="assistant", content=[text])
+    assert record_spoken_assistant(context, item, set())
+
+
+def test_previous_negative_sentiment_turns_on_gentle_reply_and_is_saved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A negative prior exchange adds the gentle instruction and saves its per-reply flag."""
+    context = ConversationContext(conversation_id="gentle-on")
+    context.add_user_turn("I am frustrated about missed appointments.")
+    context.conversation_history[-1]["sentiment"] = "negative"
+    context.add_assistant_turn("I understand.")
+    context.add_user_turn("Can reminders help us?")
+    model = FakeLLM("CallSathi can provide appointment reminders.")
+    agent = PresaleAgent(context, load_scenario("presale"), model)
+
+    chunks = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, chunks[0], "gentle-reply-2")
+
+    assert context.runtime_state().gentle_mode is True
+    assert "GENTLE MODE" in model.received_contexts[0][-1][1]
+    assert "acknowledge the caller's problem first" in model.received_contexts[0][-1][1]
+    assert "ask at most one question" in model.received_contexts[0][-1][1]
+    assert context.conversation_history[-1]["gentle_mode"] is True
+
+
+def test_gentle_mode_returns_to_normal_after_two_neutral_or_positive_turns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two consecutive available neutral-or-positive prior labels turn the mode off."""
+    context = ConversationContext(conversation_id="gentle-off")
+    context.add_user_turn("I am unhappy about the missed calls.")
+    context.conversation_history[-1]["sentiment"] = "negative"
+    context.add_assistant_turn("I understand.")
+    context.add_user_turn("Can reminders help?")
+    model = FakeLLM("CallSathi can provide appointment reminders.")
+    agent = PresaleAgent(context, load_scenario("presale"), model)
+
+    first = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, first[0], "gentle-off-reply-2")
+    context.conversation_history[context.latest_turn_index("user")]["sentiment"] = "neutral"
+    context.add_user_turn("Does it work with Google Calendar?")
+    second = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, second[0], "gentle-off-reply-3")
+    assert context.runtime_state().gentle_mode is True
+    context.conversation_history[context.latest_turn_index("user")]["sentiment"] = "positive"
+    context.add_user_turn("That sounds useful.")
+    third = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, third[0], "gentle-off-reply-4")
+
+    assert context.runtime_state().gentle_mode is False
+    assert "GENTLE MODE" in model.received_contexts[0][-1][1]
+    assert "GENTLE MODE" in model.received_contexts[1][-1][1]
+    assert "GENTLE MODE" not in model.received_contexts[2][-1][1]
+    assert [
+        turn["gentle_mode"]
+        for turn in context.conversation_history
+        if turn.get("role") == "assistant" and "gentle_mode" in turn
+    ] == [True, True, False]
+
+
+def test_late_or_missing_previous_sentiment_does_not_change_reply_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing label is consumed without waiting, so a late label cannot alter later replies."""
+    context = ConversationContext(conversation_id="gentle-late")
+    context.add_user_turn("I am upset about this.")
+    context.conversation_history[-1]["sentiment"] = "negative"
+    context.add_assistant_turn("I understand.")
+    context.add_user_turn("Can you help?")
+    model = FakeLLM("I can help with your appointment calls.")
+    agent = PresaleAgent(context, load_scenario("presale"), model)
+
+    first = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, first[0], "gentle-late-reply-2")
+    assert context.runtime_state().gentle_mode is True
+    context.add_user_turn("Is Google Calendar supported?")
+    second = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, second[0], "gentle-late-reply-3")
+    assert context.runtime_state().gentle_mode is True
+    context.conversation_history[2]["sentiment"] = "positive"
+    context.add_user_turn("Thanks.")
+    third = _run_agent_llm_node(agent, monkeypatch)
+    _record_test_reply(context, third[0], "gentle-late-reply-4")
+
+    assert context.runtime_state().gentle_mode is True
+    assert "GENTLE MODE" in model.received_contexts[1][-1][1]
+    assert "GENTLE MODE" in model.received_contexts[2][-1][1]
+    assert context.conversation_history[-1]["gentle_mode"] is True
+
+
 def test_tool_saves_several_fields_from_one_caller_turn() -> None:
     """The registered tool accepts several fields and cleans a spoken English number."""
     agent, context, _scenario, _fake_llm = _lead_capture_agent()

@@ -19,6 +19,9 @@ class _ConversationRuntime:
     unsupported_language_streak: int = 0
     language_preference_asked: bool = False
     awaiting_language_preference: bool = False
+    gentle_mode: bool = False
+    gentle_nonnegative_streak: int = 0
+    gentle_last_processed_turn: int = 0
     pending_language_prompt: str | None = None
     pending_question_after_language: str | None = None
     pending_response_instruction: str | None = None

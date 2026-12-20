@@ -1265,6 +1265,9 @@ approved.
 - [ ] Phase 38: Label the 30 caller turns in `docs/sentiment_review/caller_turns.csv`, then compare
   with `bot_labels_hidden.csv` after new calls have Phase 38 labels. At least 25 of 30 must agree;
   also compare latency with the pre-Phase 38 baseline.
+- [ ] Phase 39: In an English and a Hindi voice call, verify a negative caller label makes the next
+  reply shorter and more acknowledging, then verify two neutral/positive caller labels restore the
+  usual style. Confirm each assistant turn records `gentle_mode` and latency is unchanged.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.
 
@@ -1408,3 +1411,20 @@ review-sheet column edit happened after the full test run, so the full suite and
 need one final rerun when the venv runner is available. The complete 30-turn agreement check and
 latency comparison require human labels and new calls; Phase 38 stays in progress until they are
 done.
+
+## Phase 39 — IN PROGRESS
+
+Added per-call gentle-mode state in `ConversationContext` runtime. At each `llm_node` call, the agent
+checks only the previous caller turn's already saved sentiment; it never waits for the background
+audit. A negative label turns gentle mode on. Two available consecutive neutral/positive labels
+turn it off. A missing label is consumed without changing the mode, and a sentiment arriving after
+that reply cannot retroactively change it. While active, one appended LLM instruction asks for a
+shorter reply, acknowledgement first and at most one question. Each spoken assistant turn records a
+boolean `gentle_mode` in its conversation history and call record.
+
+Focused new tone tests cover activation, reset after two turns, per-turn recording, and late/missing
+labels. The requested scope and tone test command was attempted, but the project venv launcher
+returned `uv trampoline failed to spawn Python child process: permission denied`; pytest did not
+start. The full offline suite and Ruff also remain unverified for these edits. Manual English/Hindi
+voice checks and latency comparison are deferred. Phase 39 remains in progress until verification
+and the manual check are complete.

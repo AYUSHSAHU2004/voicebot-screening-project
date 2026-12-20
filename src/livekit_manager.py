@@ -47,6 +47,7 @@ def record_spoken_assistant(
         return False
     seen_item_ids.add(item.id)
     context.add_assistant_turn(spoken_text, context.current_language)
+    context.conversation_history[-1]["gentle_mode"] = context.runtime_state().gentle_mode
     return True
 
 

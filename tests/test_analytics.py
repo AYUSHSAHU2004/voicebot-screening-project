@@ -200,6 +200,14 @@ def test_three_calls_match_hand_counted_totals() -> None:
         ("Outcome", "Calls that captured", "contact_name"): 1,
         ("Outcome", "Calls that captured", "contact_phone"): 1,
         ("Outcome", "Meetings booked", "calls"): 1,
+        # Sentiment: historical fixture turns are unlabeled and the missing share stays unmeasured.
+        ("Sentiment", "Caller turns by sentiment", "positive"): 0,
+        ("Sentiment", "Caller turns by sentiment", "neutral"): 0,
+        ("Sentiment", "Caller turns by sentiment", "negative"): 0,
+        ("Sentiment", "Caller turns by sentiment", "not labeled"): 5,
+        ("Sentiment", "Calls with final sentiment", "count"): 0,
+        ("Sentiment", "Calls ending negative", "count"): 0,
+        ("Sentiment", "Calls ending negative", "share of labeled calls"): "not measured",
         # Speed, nulls skipped. STT [200, 300, 400, 500]: median 350, p95 at 2.85 -> 485.
         ("Speed", "Speech to text", "turns"): 4,
         ("Speed", "Speech to text", "median ms"): 350.0,
@@ -221,6 +229,28 @@ def test_three_calls_match_hand_counted_totals() -> None:
     assert _as_dict(build_report(_three_calls())) == expected
 
 
+def test_sentiment_rows_count_turns_and_share_of_negative_call_endings() -> None:
+    """Turn labels and negative endings are counted without treating missing labels as neutral."""
+    calls = _three_calls()
+    calls[0]["conversation_history"][1]["sentiment"] = "positive"
+    calls[0]["conversation_history"][3]["sentiment"] = "neutral"
+    calls[0]["sentiment"] = "negative"
+    calls[1]["conversation_history"][1]["sentiment"] = "negative"
+    calls[1]["sentiment"] = None
+    calls[2]["conversation_history"][1]["sentiment"] = "neutral"
+    calls[2]["sentiment"] = "neutral"
+
+    rows = _as_dict(build_report(calls))
+
+    assert rows[("Sentiment", "Caller turns by sentiment", "positive")] == 1
+    assert rows[("Sentiment", "Caller turns by sentiment", "neutral")] == 2
+    assert rows[("Sentiment", "Caller turns by sentiment", "negative")] == 1
+    assert rows[("Sentiment", "Caller turns by sentiment", "not labeled")] == 1
+    assert rows[("Sentiment", "Calls with final sentiment", "count")] == 2
+    assert rows[("Sentiment", "Calls ending negative", "count")] == 1
+    assert rows[("Sentiment", "Calls ending negative", "share of labeled calls")] == "50.0%"
+
+
 def test_command_prints_report_and_writes_csv(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -232,7 +262,7 @@ def test_command_prints_report_and_writes_csv(
     assert main(["--logs-dir", str(logs), "--csv", str(csv_path)]) == 0
 
     out = capsys.readouterr().out
-    for heading in ("Calls", "Language", "Topics", "Scope", "Outcome", "Speed"):
+    for heading in ("Calls", "Language", "Topics", "Scope", "Outcome", "Sentiment", "Speed"):
         assert f"\n{heading}\n" in out
     assert "Average duration (s): 160.0" in out
     assert "End to end (p95 ms): 1900.0" in out

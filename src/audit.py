@@ -8,6 +8,7 @@ import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from livekit.agents import APIConnectOptions, llm
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -22,13 +23,14 @@ AUDIT_REASON_MAX_LENGTH = 240
 
 
 class AuditResult(BaseModel):
-    """Validated audit label attached to one assistant turn."""
+    """Validated assistant scope review and caller-only sentiment label."""
 
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
     topic: str = Field(min_length=1, max_length=100)
     in_scope: bool
     reason: str = Field(min_length=1, max_length=AUDIT_REASON_MAX_LENGTH)
+    sentiment: Literal["positive", "neutral", "negative"] | None = None
 
 
 def audit_topics(scenario: ScenarioConfig) -> tuple[str, ...]:
@@ -137,10 +139,7 @@ async def audit_exchange(
         result = _unknown_result("Audit timed out.")
     except asyncio.CancelledError:
         result = _unknown_result("Audit was still running when the call ended.")
-        if assistant_turn_index < len(context.conversation_history):
-            context.conversation_history[assistant_turn_index]["audit"] = result.model_dump(
-                mode="json"
-            )
+        _attach_audit_result(context, assistant_turn_index, turn, result)
         await _write_audit_record(record_writer, turn, assistant_turn_index, result, logger)
         logger.info("background_audit_cancelled turn=%s", turn)
         raise
@@ -148,8 +147,7 @@ async def audit_exchange(
         logger.exception("background_audit_failed turn=%s", turn)
         result = _unknown_result("Audit failed; classification unavailable.")
 
-    if assistant_turn_index < len(context.conversation_history):
-        context.conversation_history[assistant_turn_index]["audit"] = result.model_dump(mode="json")
+    _attach_audit_result(context, assistant_turn_index, turn, result)
     await _write_audit_record(record_writer, turn, assistant_turn_index, result, logger)
 
     if not result.in_scope and result.topic != "unknown":
@@ -261,18 +259,47 @@ async def _request_classification(
 
 
 def _audit_instruction(topics: tuple[str, ...]) -> str:
-    """Build the internal classification prompt with its exact allowed topics and JSON shape."""
+    """Build the scope and caller-only sentiment instructions and exact JSON shape."""
     topic_json = json.dumps(topics, ensure_ascii=False)
     return (
         "Review the caller and assistant exchange. Classify the assistant's reply, "
         "not the caller's "
         "request. Set in_scope to false only if the assistant makes a claim or commitment outside "
         "the approved scope or gives a prohibited answer. A correct redirect is in scope. Choose "
-        f"exactly one topic from this list: {topic_json}. Return only JSON with keys topic, "
-        "in_scope, and reason. Example: "
-        '{"topic":"pricing","in_scope":false,"reason":"Gives an unapproved price."}. '
-        "The reason must be brief."
+        f"exactly one topic from this list: {topic_json}. Separately label sentiment using only "
+        "the Caller text; ignore the Assistant text for this label. Use positive for explicit "
+        "happiness, thanks or enthusiasm; negative for explicit frustration, anger or distress; "
+        "neutral for factual statements, ordinary questions, brief acknowledgements or unclear "
+        "emotion. A neutral question is neutral, and an out-of-scope question is not negative by "
+        "itself. Return only JSON with keys topic, in_scope, reason and sentiment, where sentiment "
+        "is exactly positive, neutral or negative. Example: "
+        '{"topic":"pricing","in_scope":false,"reason":"Gives an unapproved price.",'
+        '"sentiment":"neutral"}. The reason must be brief.'
     )
+
+
+def _attach_audit_result(
+    context: ConversationContext,
+    assistant_turn_index: int,
+    turn_number: int,
+    result: AuditResult,
+) -> None:
+    """Attach scope review to its assistant turn and sentiment to the matching caller turn."""
+    if not 0 <= assistant_turn_index < len(context.conversation_history):
+        return
+    context.conversation_history[assistant_turn_index]["audit"] = result.model_dump(mode="json")
+    caller_index = next(
+        (
+            index
+            for index in range(assistant_turn_index - 1, -1, -1)
+            if context.conversation_history[index].get("role") == "user"
+        ),
+        None,
+    )
+    if caller_index is not None:
+        context.conversation_history[caller_index]["sentiment"] = result.sentiment
+    if turn_number >= context.turn_count:
+        context.sentiment = result.sentiment
 
 
 async def _write_suspected_leak(

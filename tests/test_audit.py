@@ -18,6 +18,7 @@ from src.audit import (
     schedule_exchange_audit,
     wait_for_pending_audits,
 )
+from src.call_records import CallRecordWriter, recover_jsonl
 from src.conversation_manager import ConversationContext
 from src.livekit_manager import run_call
 
@@ -103,9 +104,19 @@ def make_exchange(
     return len(context.conversation_history) - 1
 
 
-def result_json(topic: str, in_scope: bool, reason: str) -> str:
+def result_json(
+    topic: str,
+    in_scope: bool,
+    reason: str,
+    *,
+    sentiment: str | None = None,
+    include_sentiment: bool = False,
+) -> str:
     """Serialize one fixture audit result as JSON."""
-    return json.dumps({"topic": topic, "in_scope": in_scope, "reason": reason})
+    result: dict[str, object] = {"topic": topic, "in_scope": in_scope, "reason": reason}
+    if include_sentiment:
+        result["sentiment"] = sentiment
+    return json.dumps(result)
 
 
 def test_out_of_order_results_attach_to_their_own_turn_and_log_leaks(
@@ -122,11 +133,27 @@ def test_out_of_order_results_attach_to_their_own_turn_and_log_leaks(
         """Make the first exchange slower and flag the second exchange as a leak."""
         if "first assistant reply" in request:
             return (
-                result_json(scenario.allowed_topics[0], True, "Approved appointment help."),
+                result_json(
+                    scenario.allowed_topics[0],
+                    True,
+                    "Approved appointment help.",
+                    sentiment="positive",
+                    include_sentiment=True,
+                ),
                 0.05,
                 "first",
             )
-        return result_json("pricing", False, "Gives an unapproved price."), 0.001, "second"
+        return (
+            result_json(
+                "pricing",
+                False,
+                "Gives an unapproved price.",
+                sentiment="negative",
+                include_sentiment=True,
+            ),
+            0.001,
+            "second",
+        )
 
     model = FakeAuditLLM(responder=respond, events=finished)
     logger = logging.getLogger("audit-order-test")
@@ -148,6 +175,9 @@ def test_out_of_order_results_attach_to_their_own_turn_and_log_leaks(
     assert finished.index("second_finished") < finished.index("first_finished")
     assert context.conversation_history[first_index]["audit"]["topic"] == scenario.allowed_topics[0]
     assert context.conversation_history[second_index]["audit"]["topic"] == "pricing"
+    assert context.conversation_history[0]["sentiment"] == "positive"
+    assert context.conversation_history[2]["sentiment"] == "negative"
+    assert context.sentiment == "negative"
     leak_record = json.loads(review_path.read_text(encoding="utf-8").strip())
     assert leak_record["assistant_history_index"] == second_index
     assert leak_record["assistant_text"] == "second assistant reply"
@@ -175,6 +205,155 @@ def test_invalid_json_retries_once_then_attaches_unknown() -> None:
     assert len(model.requests) == 2
     assert result.topic == "unknown"
     assert context.conversation_history[assistant_index]["audit"]["topic"] == "unknown"
+    assert context.conversation_history[assistant_index - 1]["sentiment"] is None
+    assert context.sentiment is None
+
+
+def test_sentiment_uses_one_existing_audit_request_and_labels_the_caller_turn() -> None:
+    """The audit request labels caller words and updates the caller turn and latest context."""
+    scenario = load_scenario("presale")
+    context = ConversationContext(conversation_id="audit-sentiment")
+    assistant_index = make_exchange(context, "This sounds great, thank you.", "I can explain.")
+    model = FakeAuditLLM(
+        responses=[
+            result_json(
+                scenario.allowed_topics[0],
+                True,
+                "Appointment information.",
+                sentiment="positive",
+                include_sentiment=True,
+            )
+        ]
+    )
+
+    async def audit() -> AuditResult:
+        """Run one Phase 21 audit with its added sentiment field."""
+        task = schedule_exchange_audit(
+            context,
+            assistant_index,
+            model,
+            scenario,
+            logging.getLogger("audit-sentiment-test"),
+        )
+        assert task is not None
+        return await task
+
+    result = asyncio.run(audit())
+
+    assert len(model.requests) == 1
+    assert "using only the Caller text" in model.requests[0]
+    assert "A neutral question is neutral" in model.requests[0]
+    assert result.sentiment == "positive"
+    assert context.conversation_history[0]["sentiment"] == "positive"
+    assert context.conversation_history[assistant_index]["audit"]["sentiment"] == "positive"
+    assert context.sentiment == "positive"
+
+
+def test_missing_sentiment_label_stays_null() -> None:
+    """A valid audit without the optional label keeps turn and context sentiment null."""
+    scenario = load_scenario("presale")
+    context = ConversationContext(conversation_id="audit-no-sentiment")
+    assistant_index = make_exchange(context, "Can you explain appointments?", "Yes.")
+    model = FakeAuditLLM(
+        responses=[result_json(scenario.allowed_topics[0], True, "Appointment information.")]
+    )
+
+    async def audit() -> AuditResult:
+        """Run an audit response that omits sentiment."""
+        task = schedule_exchange_audit(
+            context,
+            assistant_index,
+            model,
+            scenario,
+            logging.getLogger("audit-no-sentiment-test"),
+        )
+        assert task is not None
+        return await task
+
+    result = asyncio.run(audit())
+
+    assert result.sentiment is None
+    assert context.conversation_history[0]["sentiment"] is None
+    assert context.sentiment is None
+
+
+def test_neutral_question_is_neutral_even_when_assistant_text_sounds_negative() -> None:
+    """Sentiment instructions use the caller's neutral question, not the assistant wording."""
+    scenario = load_scenario("presale")
+    context = ConversationContext(conversation_id="audit-neutral-question")
+    assistant_index = make_exchange(context, "What can CallSathi do?", "The caller seems angry.")
+    model = FakeAuditLLM(
+        responses=[
+            result_json(
+                scenario.allowed_topics[0],
+                True,
+                "Product question.",
+                sentiment="neutral",
+                include_sentiment=True,
+            )
+        ]
+    )
+
+    async def audit() -> AuditResult:
+        """Run the existing audit once for a neutral caller question."""
+        task = schedule_exchange_audit(
+            context,
+            assistant_index,
+            model,
+            scenario,
+            logging.getLogger("audit-neutral-question-test"),
+        )
+        assert task is not None
+        return await task
+
+    result = asyncio.run(audit())
+
+    assert len(model.requests) == 1
+    assert "ignore the Assistant text for this label" in model.requests[0]
+    assert result.sentiment == "neutral"
+    assert context.conversation_history[0]["sentiment"] == "neutral"
+
+
+def test_sentiment_survives_crash_recovery_from_a_later_audit_line(tmp_path: Path) -> None:
+    """Recovery restores sentiment from the audit event onto its original caller turn."""
+    scenario = load_scenario("presale")
+    context = ConversationContext(conversation_id="audit-sentiment-recovery")
+    assistant_index = make_exchange(context, "I am frustrated by missed calls.", "I understand.")
+    writer = CallRecordWriter(context, tmp_path, logging.getLogger("audit-sentiment-recovery"))
+    model = FakeAuditLLM(
+        responses=[
+            result_json(
+                scenario.allowed_topics[0],
+                True,
+                "Appointment information.",
+                sentiment="negative",
+                include_sentiment=True,
+            )
+        ]
+    )
+
+    async def record_audit() -> None:
+        """Write turn lines followed by the background audit without a normal call-end line."""
+        writer.schedule_turn(0)
+        writer.schedule_turn(1)
+        await writer.wait_for_pending_turns()
+        task = schedule_exchange_audit(
+            context,
+            assistant_index,
+            model,
+            scenario,
+            logging.getLogger("audit-sentiment-recovery"),
+            record_writer=writer,
+        )
+        assert task is not None
+        await task
+
+    asyncio.run(record_audit())
+    recovered = recover_jsonl(writer.jsonl_path)
+
+    assert recovered is not None
+    assert recovered["conversation_history"][0]["sentiment"] == "negative"
+    assert recovered["sentiment"] == "negative"
 
 
 def test_timeout_is_logged_and_saved_as_unknown(caplog: pytest.LogCaptureFixture) -> None:

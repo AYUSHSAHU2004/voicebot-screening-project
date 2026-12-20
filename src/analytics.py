@@ -34,7 +34,8 @@ LATENCY_STAGES = (
     ("tts_node_ttfb_ms", "assistant", "TTS first audio"),
     ("e2e_latency_ms", "assistant", "End to end"),
 )
-GROUPS = ("Calls", "Language", "Topics", "Scope", "Outcome", "Speed")
+GROUPS = ("Calls", "Language", "Topics", "Scope", "Outcome", "Sentiment", "Speed")
+SENTIMENT_LABELS = ("positive", "neutral", "negative")
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,7 @@ def build_report(calls: list[dict[str, object]]) -> list[ReportRow]:
     rows += _topic_rows(calls)
     rows += _scope_rows(calls)
     rows += _outcome_rows(calls)
+    rows += _sentiment_rows(calls)
     rows += _speed_rows(calls)
     return rows
 
@@ -262,6 +264,42 @@ def _outcome_rows(calls: list[dict[str, object]]) -> list[ReportRow]:
         ReportRow("Outcome", "Calls that captured", name, per_field[name]) for name in field_order
     ]
     rows.append(ReportRow("Outcome", "Meetings booked", "calls", booked))
+    return rows
+
+
+def _sentiment_rows(calls: list[dict[str, object]]) -> list[ReportRow]:
+    """Count caller-turn labels and report negative endings among calls with a final label."""
+    turn_counts: Counter[str] = Counter()
+    final_labels: list[str] = []
+    for call in calls:
+        for turn in _history(call):
+            if turn.get("role") != "user":
+                continue
+            sentiment = turn.get("sentiment")
+            turn_counts[sentiment if sentiment in SENTIMENT_LABELS else "not labeled"] += 1
+
+        final_sentiment = call.get("sentiment")
+        if "sentiment" not in call:
+            caller_turns = [turn for turn in _history(call) if turn.get("role") == "user"]
+            final_sentiment = caller_turns[-1].get("sentiment") if caller_turns else None
+        if final_sentiment in SENTIMENT_LABELS:
+            final_labels.append(final_sentiment)
+
+    negative_calls = final_labels.count("negative")
+    share = (
+        f"{_round(100 * negative_calls / len(final_labels))}%" if final_labels else "not measured"
+    )
+    rows = [
+        ReportRow("Sentiment", "Caller turns by sentiment", label, turn_counts[label])
+        for label in (*SENTIMENT_LABELS, "not labeled")
+    ]
+    rows.extend(
+        [
+            ReportRow("Sentiment", "Calls with final sentiment", "count", len(final_labels)),
+            ReportRow("Sentiment", "Calls ending negative", "count", negative_calls),
+            ReportRow("Sentiment", "Calls ending negative", "share of labeled calls", share),
+        ]
+    )
     return rows
 
 

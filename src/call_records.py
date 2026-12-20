@@ -477,6 +477,9 @@ def _snapshot_from_turn_lines(events: list[dict[str, object]]) -> dict[str, obje
         name: history if name == "conversation_history" else state.get(name)
         for name in _CONTEXT_FIELDS
     }
+    has_sentiment, latest_sentiment = _latest_audited_sentiment(events)
+    if has_sentiment:
+        snapshot["sentiment"] = latest_sentiment
     snapshot["_runtime"] = state.get("_runtime", {})
     return snapshot
 
@@ -495,6 +498,39 @@ def _apply_audits(
             item = find_item(history_index)
             if isinstance(item, dict):
                 item["audit"] = result
+            if "sentiment" not in result:
+                continue
+            sentiment = result.get("sentiment")
+            sentiment = sentiment if sentiment in ("positive", "neutral", "negative") else None
+            caller_item = next(
+                (
+                    candidate
+                    for index in range(history_index - 1, -1, -1)
+                    if isinstance(candidate := find_item(index), dict)
+                    and candidate.get("role") == "user"
+                ),
+                None,
+            )
+            if isinstance(caller_item, dict):
+                caller_item["sentiment"] = sentiment
+
+
+def _latest_audited_sentiment(events: list[dict[str, object]]) -> tuple[bool, str | None]:
+    """Return the highest-numbered caller turn's audit sentiment, including an explicit null."""
+    candidates = [
+        (event.get("turn_number"), event["result"].get("sentiment"))
+        for event in events
+        if event.get("record_type") == "audit"
+        and isinstance(event.get("turn_number"), int)
+        and isinstance(event.get("result"), dict)
+        and "sentiment" in event["result"]
+    ]
+    if not candidates:
+        return False, None
+    _turn_number, sentiment = max(candidates, key=lambda item: item[0])
+    if sentiment in ("positive", "neutral", "negative"):
+        return True, sentiment
+    return True, None
 
 
 def _build_payload_from_snapshot(

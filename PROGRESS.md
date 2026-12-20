@@ -1262,6 +1262,9 @@ approved.
 - [ ] Phase 37: Complete three real calls with at least two caller turns and compare each saved
   `call_summary` with its masked transcript. Include an error-ended call; verify a summary failure
   saves null and logs the error, and a call with fewer than two caller turns is skipped.
+- [ ] Phase 38: Label the 30 caller turns in `docs/sentiment_review/caller_turns.csv`, then compare
+  with `bot_labels_hidden.csv` after new calls have Phase 38 labels. At least 25 of 30 must agree;
+  also compare latency with the pre-Phase 38 baseline.
 - Later implementation phases: add their manual checks here, then complete the manual checks after
   finishing the implementation work.
 
@@ -1382,3 +1385,26 @@ skip that one. The current tool shell has no Sarvam API key in its environment; 
 or read. Run three qualifying calls in the configured agent environment, then compare each saved
 summary against its transcript. Phase 37 remains in progress until three qualifying examples are
 reviewed.
+
+## Phase 38 — IN PROGRESS
+
+Added an optional `sentiment` field (`positive`, `neutral`, `negative`, or null) to the Phase 21
+audit JSON. The existing single audit prompt judges caller words only; it tells the model that
+ordinary questions are neutral and the assistant reply must not affect this label. Each result is
+attached to its matching caller turn, while `ConversationContext.sentiment` tracks the latest
+completed caller-turn label without allowing an older, slower audit to overwrite a newer one.
+Audit JSONL recovery restores caller-turn sentiment and the latest call-level field.
+
+The analytics report now lists caller-turn counts for positive, neutral, negative, and not labeled.
+It also gives the count and share of calls with a recorded final sentiment whose latest label is
+negative; missing labels remain unmeasured rather than neutral. The 30-row blind review CSV is in
+`docs/sentiment_review/caller_turns.csv`, with a blank `your_label` column. Bot labels are in the
+separate `bot_labels_hidden.csv`. These existing call records predate Phase 38, so all 30 bot labels
+are blank; the exporter does not invent labels. After new labeled calls are saved, rerun
+`.venv\\Scripts\\python.exe -m scripts.export_sentiment_review` to refresh the review files.
+
+Focused tests: **60 passed**. Full suite: **678 passed, 6 skipped**. Ruff check passed. The final
+review-sheet column edit happened after the full test run, so the full suite and formatting check
+need one final rerun when the venv runner is available. The complete 30-turn agreement check and
+latency comparison require human labels and new calls; Phase 38 stays in progress until they are
+done.

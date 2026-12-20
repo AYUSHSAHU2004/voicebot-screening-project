@@ -31,10 +31,13 @@ and `aap`.
 Python run, set `SCENARIO` in the shell before starting the worker. Docker Compose reads it from
 `.env` if you add it there.
 
-- `presale` is the CallSathi sample scenario and the only scenario with real product wording and
-  approved facts.
-- `sales` and `marketing` are schema-valid templates. Their company, product, prompt and voice
-  values are placeholders. Fill them before using those scenarios.
+- `presale` is the scenario that was built and tested. All voice tests, measurements and the demo
+  use it.
+- `sales` (callers ready to buy: confirm requirements, book a sales call, never take payment) and
+  `marketing` (campaign callers: learn their interest, offer a demo, no offers or promised results)
+  are submitted as configuration. They share presale's product facts, voices and call handling,
+  load through the same loader, and answer a greeting in text mode in offline tests. They have
+  not been tested by voice or against a live model.
 
 ## Results
 
@@ -58,7 +61,8 @@ pending.
 - The product is fictional. Its approved facts say it works with Google Calendar, but this
   repository does not call the Google Calendar API. Meeting slots and bookings are stored in
   SQLite.
-- The sales and marketing scenarios are placeholders.
+- The sales and marketing scenarios are configuration only and untested by voice. They reuse the
+  presale lead fields, because `save_lead_details` accepts only those field names.
 - The agent joins LiveKit rooms. Phone-number and PSTN calling are not connected.
 - Escalation can offer a sales contact or a booked sales-team meeting. It does not transfer the
   current call to a person. The configured sales contact has no phone number.

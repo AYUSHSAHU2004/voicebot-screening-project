@@ -24,7 +24,8 @@ Do not print `.env` to check it. Run `.venv\Scripts\python.exe -m config.setting
 ## Scenario YAML
 
 The selected file is `config/scenarios/<SCENARIO>_config.yaml`. `presale` is the default. The
-sales and marketing files contain placeholders. A field marked **required** has no schema default;
+sales and marketing files are complete but untested by voice; their prompt files are used as written,
+so their approved facts and limits are spelled out in the prompt. A field marked **required** has no schema default;
 the value in the selected file is used. Optional schema defaults are shown in the table.
 
 | Field | Schema default or rule |

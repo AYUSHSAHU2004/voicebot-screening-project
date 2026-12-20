@@ -1,5 +1,6 @@
 """Tests for scenario YAML loading and startup validation."""
 
+import asyncio
 import os
 import re
 import shutil
@@ -9,12 +10,20 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
+from livekit.agents import AgentSession, llm
 
-from config.scenario import ScenarioConfigError, load_scenario
+from config.scenario import CONFIG_DIR, ScenarioConfig, ScenarioConfigError, load_scenario
+from config.settings import load_settings
 from src import main as main_module
+from src.conversation_manager import ConversationContext
+from src.fallback import build_fallback_llm
+from src.llm_processor import PresaleAgent, build_system_prompt
 from src.main import main
+from tests.helpers import run_turn
+from tests.test_backup_providers import ScriptedLLM
 
 SCENARIO_FILES = Path(__file__).resolve().parents[1] / "config" / "scenarios"
+CONFIG_ONLY_SCENARIOS = ["sales", "marketing"]
 
 
 @pytest.fixture(autouse=True)
@@ -183,3 +192,122 @@ def test_speaker_language_mismatch_names_file_and_field(tmp_path: Path) -> None:
     assert "presale_config.yaml" in message
     assert "languages" in message
     assert "languages.en.voice" in message
+
+
+class RecordingLLM(ScriptedLLM):
+    """Scripted model that also keeps the system prompts it was sent."""
+
+    def __init__(self, reply: str) -> None:
+        """Create a working model with one reply and no recorded requests."""
+        super().__init__("recording", reply)
+        self.system_prompts: list[str] = []
+
+    def chat(self, *, chat_ctx: llm.ChatContext, **kwargs: object) -> object:
+        """Record the request's system text, then send the scripted reply."""
+        self.system_prompts.extend(
+            message.text_content or ""
+            for message in chat_ctx.messages()
+            if message.role in ("system", "developer")
+        )
+        return super().chat(chat_ctx=chat_ctx, **kwargs)
+
+
+async def _text_reply(
+    scenario: ScenarioConfig, model: llm.LLM, text: str, database: Path
+) -> list[str]:
+    """Send one English caller line through the full agent in a text-only session."""
+    context = ConversationContext(
+        conversation_id=f"text-{scenario.scenario}", scenario=scenario.scenario
+    )
+    agent = PresaleAgent(context, scenario, llm_model=model, booking_db_path=database)
+    session = AgentSession(vad=None, turn_handling={"turn_detection": "manual"})
+    try:
+        await session.start(agent, record=False)
+        await run_turn(session, agent, text, "en-IN", 0.95)
+        return [
+            item.text_content or ""
+            for item in session.history.items
+            if isinstance(item, llm.ChatMessage) and item.role == "assistant"
+        ]
+    finally:
+        await session.aclose()
+
+
+@pytest.mark.parametrize("scenario", CONFIG_ONLY_SCENARIOS)
+def test_config_only_scenarios_are_filled_in(scenario: str) -> None:
+    """Sales and marketing have real content, their own prompt and their own greetings."""
+    raw_text = (SCENARIO_FILES / f"{scenario}_config.yaml").read_text(encoding="utf-8")
+    config = load_scenario(scenario)
+    presale = load_scenario("presale")
+    prompt = (CONFIG_DIR / config.prompt_file).read_text(encoding="utf-8")
+
+    assert "YOUR_" not in raw_text and "placeholder" not in raw_text.casefold()
+    assert "placeholder" not in prompt.casefold()
+    assert config.company == "CallSathi"
+    assert config.languages["en"].voice == presale.languages["en"].voice
+    assert config.languages["hi"].voice == presale.languages["hi"].voice
+    for language in ("en", "hi"):
+        assert config.languages[language].greeting != presale.languages[language].greeting
+    assert build_system_prompt(config) == prompt.strip()
+    assert {topic.topic for topic in presale.out_of_scope} < {
+        topic.topic for topic in config.out_of_scope
+    }
+
+
+@pytest.mark.parametrize("scenario", CONFIG_ONLY_SCENARIOS)
+def test_config_only_scenario_answers_a_greeting_in_text_mode(
+    scenario: str, tmp_path: Path
+) -> None:
+    """A caller's hello gets the model's reply, and the model gets that scenario's prompt."""
+    config = load_scenario(scenario)
+    model = RecordingLLM("Hello, how can I help you today?")
+
+    replies = asyncio.run(_text_reply(config, model, "Hello", tmp_path / "bookings.sqlite3"))
+
+    assert replies == ["Hello, how can I help you today?"]
+    assert any(build_system_prompt(config) in prompt for prompt in model.system_prompts)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "caller_line", "topic"),
+    [
+        ("sales", "Can I pay by card now?", "payments"),
+        ("marketing", "Is there a free trial?", "offers_and_promotions"),
+        ("marketing", "Can you guarantee more sales?", "guaranteed_results"),
+        ("marketing", "Do you have a case study?", "customer_references"),
+    ],
+)
+def test_config_only_scenario_redirects_its_own_topics(
+    scenario: str, caller_line: str, topic: str, tmp_path: Path
+) -> None:
+    """Each scenario-specific banned topic is redirected without asking the model."""
+    config = load_scenario(scenario)
+    model = RecordingLLM("This reply must not be used.")
+    redirect = next(item for item in config.out_of_scope if item.topic == topic).redirects["en"]
+
+    replies = asyncio.run(_text_reply(config, model, caller_line, tmp_path / "bookings.sqlite3"))
+
+    assert replies == [redirect]
+    assert model.calls == 0
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("scenario", CONFIG_ONLY_SCENARIOS)
+def test_live_config_only_scenario_answers_a_greeting(
+    scenario: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the real model, each scenario answers a caller's hello in text mode."""
+    monkeypatch.setenv("SARVAM_API_KEY", load_settings().sarvam_api_key.get_secret_value())
+    config = load_scenario(scenario)
+    model = build_fallback_llm(config, backup_api_key="")
+
+    async def reply() -> list[str]:
+        """Run the greeting turn and close the model's connections."""
+        try:
+            return await _text_reply(config, model, "Hello", tmp_path / "bookings.sqlite3")
+        finally:
+            await model.aclose()
+
+    replies = asyncio.run(reply())
+
+    assert len(replies) == 1 and replies[0].strip()

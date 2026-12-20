@@ -390,6 +390,47 @@ format check pass.
 Manual check deferred: seed the database, book a meeting once in English and once in Hindi, and
 confirm both saved UTC bookings display the intended IST weekday, date and time.
 
+## Phase 17: sales and marketing config (2026-12-20)
+
+Built:
+- `config/scenarios/sales_config.yaml` and `marketing_config.yaml`, made from the presale file so
+  they share its approved facts, Simran voices, banned topics, lead-capture lines, booking, escalation,
+  caller handling, noise and reliability settings. Each has its own greeting in English and Hindi,
+  allowed topics and lead-field order and descriptions.
+- Sales: callers ready to buy. It CAN confirm requirements, explain the next step and book a call
+  with the sales team. It CANNOT quote prices or discounts, take payment, card, UPI or bank details
+  (new `payments` topic), place orders, agree contracts, promise dates or name competitors.
+- Marketing: campaign callers. It CAN thank them, learn their interest, share approved facts and
+  offer a demo meeting. It CANNOT give offers, trials or promo codes (`offers_and_promotions`),
+  promise results (`guaranteed_results`), name customers or share case studies
+  (`customer_references`), and must stop after a caller says no.
+- `config/prompts/sales.md` and `marketing.md`: full prompts with the CAN and CANNOT lists, approved
+  facts, voice, language and tone rules, and two English and two Hindi examples each.
+- `tests/test_scenario_config.py`: 8 offline tests (both files are filled in, each answers a caller's
+  "Hello" in a text-only AgentSession and the model receives that scenario's prompt, and each new
+  topic is redirected by Gate 1 without calling the model), plus 2 `live` greeting tests.
+- README and `docs/CONFIGURATION.md` now say presale is the scenario built and tested, and the other
+  two are configuration only.
+
+Decisions:
+- The assignment spec was not in the repository, so its section 2.3 lists could not be copied. On
+  the user's instruction, the CAN and CANNOT lists were written to suit CallSathi. Check them
+  against the spec before submitting.
+- Lead fields keep the presale names, because `save_lead_details` accepts only those. A marketing
+  consent or lead-source field would need a code change.
+- Non-presale prompts are used as written (`build_system_prompt`), so the approved facts are written
+  into each prompt as well as the YAML. Keep them in step when facts change.
+
+Verified: `tests/test_scenario_config.py` 23 passed, 2 live skipped. Full suite: 689 passed,
+8 skipped, 1 failed. The failure is the known Phase 34
+`test_phase34_request_limiter_paces_every_chat_start` timing test; run alone it passed twice and
+failed once, so it depends on timer resolution, not on this phase. Ruff check passed. `ruff format
+--check` flags `src/llm_processor.py`, which this phase did not change.
+
+Manual checks: compare both CAN and CANNOT lists with section 2.3 of the spec; have a fluent Hindi
+speaker read the new greetings and redirects; optionally run `pytest --run-live -k
+live_config_only` (two short Sarvam text requests).
+
 ## Phase 18: banned-topic content (2026-12-17)
 
 Built:
@@ -1210,6 +1251,8 @@ approved.
   name/phone readbacks only save after caller confirmation.
 - [ ] Phase 16: Seed slots, book once in English and once in Hindi, and verify the saved UTC records
   correspond to the spoken IST dates and times.
+- [ ] Phase 17: Compare the sales and marketing CAN and CANNOT lists with spec section 2.3, and
+  have a fluent Hindi speaker read their new greetings and redirects.
 - [ ] Phase 18: Review the redirects and have a fluent Hindi speaker read them aloud.
 - [ ] Phase 19: Run assignment scenario 3 by voice, then ask twenty ordinary product and business
   questions and confirm none are blocked.

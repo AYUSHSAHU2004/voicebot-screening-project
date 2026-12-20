@@ -370,8 +370,8 @@ Let the caller book a follow-up by voice.
 
 Complete the two scenarios the spec asks you to submit as config only.
 
-- [ ] Write both prompts and YAML files from their CAN and CANNOT lists in section 2.3.
-- [ ] State in the README that presale is the scenario you built and tested.
+- [x] Write both prompts and YAML files from their CAN and CANNOT lists in section 2.3.
+- [x] State in the README that presale is the scenario you built and tested.
 
 **Done when:** both load through the same loader and answer one greeting each in text mode.
 

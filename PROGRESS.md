@@ -1477,18 +1477,25 @@ the recorded live-call check. A call still requires valid LiveKit and Sarvam cre
 
 Verification: full suite **682 passed, 6 skipped**; Ruff check **passed**. No source code changed.
 
-## Phase 44 — IN PROGRESS
+## Phase 44 — DONE
 
-Added [docs/SLIDES.md](docs/SLIDES.md) with eight evaluator slides, each with a point-first title,
-short on-slide text, and speaker notes. The results slide uses only METRICS.md values and names the
-Hindi-accuracy and uptime misses, the undersized latency sample, and the other unmeasured results.
-The scope slide labels the zero-leak report as historical and includes its normal-control redirects.
+Replaced the earlier outline with [docs/SLIDES.md](docs/SLIDES.md), a ten-slide outline covering
+the presale scenario, the eight-step architecture and two gates, language switching, scope, latency,
+accuracy, reliability, bonus features, roadmap, and demo. Each slide has three or four short bullets
+and two-sentence speaker notes. The numeric claims come from `docs/METRICS.md` and `docs/LATENCY.md`;
+the deck shows the Hindi and uptime misses, undersized latency and scope samples, missing load
+evidence, and the historical status of the zero-leak result.
 
-Added [docs/QA.md](docs/QA.md) with 20 engineering questions and answers of at most three sentences,
-each linked to the implementation or measured report. This includes the weak spots, provider
-fallback limits, the unmeasured thousand-call scale question, and the incomplete cost-per-call
-evidence. File-link checks found no missing targets.
+Added [docs/QA.md](docs/QA.md) with 25 hard evaluator questions and three-sentence spoken answers.
+It puts weak results first, links answers to repository evidence, covers provider failures and cost,
+scale, privacy, unfinished features, and names every item in the plan's time-short list with its
+current status.
 
-Verification: full suite **682 passed, 6 skipped**; Ruff check **passed**. Evaluator practice is
-under way one question at a time; the presentation rehearsal is not complete until the answers have
-been reviewed.
+Built [docs/slides.pptx](docs/slides.pptx) from `docs/SLIDES.md` with python-pptx. It has ten clean,
+text-only slides with speaker notes embedded. The generator was temporary and removed; python-pptx
+was installed only in the ignored `.venv`, not added to project requirements. Slide count, question
+count, speaker notes, and all Markdown link targets were checked. `.env` was not accessed and git
+was not run.
+
+Verification: full suite **682 passed, 6 skipped**; repository Ruff check **passed**. No application
+source code changed.

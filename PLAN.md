@@ -747,18 +747,22 @@ Write the documents so a stranger can run the bot.
 
 Prepare the story you will tell the evaluators.
 
-1. The problem and the scenario
-2. Live demo
-3. Architecture
-4. Language switching
-5. Scope enforcement: the two gates and zero leaks
-6. Results against targets
-7. What went wrong and how you fixed it, such as the 30-minute limit
-8. What comes next
+1. Problem and scenario
+2. Architecture: the eight steps and two scope gates
+3. Language switching
+4. Scope control
+5. Measured latency
+6. Measured accuracy
+7. Reliability: long call, load test, and fallbacks
+8. Bonus features and their validation status
+9. What to build next
+10. Live demo
 
-- [x] Q&A document with likely questions: why Sarvam, why two gates, what happens when a provider fails, cost per call, how it would scale.
+- [x] `docs/SLIDES.md`: ten-slide outline with short bullets and speaker notes.
+- [x] `docs/QA.md`: 25 hard evaluator questions with spoken answers and file evidence.
+- [x] `docs/slides.pptx`: text-only deck generated from `docs/SLIDES.md`, with speaker notes.
 
-**Done when:** you can present all eight slides within your time slot and answer each question without notes.
+**Done when:** the ten-slide deck and 25 evidence-linked answers are complete, and all measured misses and unknowns are stated plainly.
 
 ### Phase 45: demo and video
 

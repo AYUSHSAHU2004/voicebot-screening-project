@@ -1,66 +1,86 @@
 # Troubleshooting
 
-## Project virtual environment points to a missing Python
+## `.venv` says `No Python at ...`
 
-- **Symptom:** `.venv\Scripts\python.exe` failed with `No Python at ...`.
-- **Cause:** `.venv\pyvenv.cfg` pointed to a removed system Python 3.12.10. `py -0p` could not run
-  because the Python launcher was absent, `where.exe python` found no Python on PATH, and `winget`
-  was unavailable. `uv python list --only-installed` showed managed Python 3.12.16 and 3.14.2;
-  the old 3.12.10 path was stale.
-- **Fix:** Install uv from Astral's official PowerShell installer if needed, install managed Python
-  3.12, recreate `.venv` from that stable uv-managed runtime, and install project dependencies:
+- **Symptom:** `.venv\Scripts\python.exe` cannot start and names a missing Python path.
+- **Cause:** The virtual environment points to a Python installation that was removed or moved.
+- **Fix:** Recreate the environment with Python 3.12, then reinstall dependencies. On Windows with
+  uv available:
 
   ```powershell
-  $env:UV_UNMANAGED_INSTALL = "$env:LOCALAPPDATA\Programs\uv"
-  Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
-  $uv = "$env:LOCALAPPDATA\Programs\uv\uv.exe"
-  & $uv python install 3.12
-  $python312 = "$env:APPDATA\uv\python\cpython-3.12.16-windows-x86_64-none\python.exe"
+  uv python install 3.12
   Remove-Item -LiteralPath .venv -Recurse -Force
-  & $uv venv --python $python312 .venv
-  & $uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+  uv venv --python 3.12 .venv
+  uv pip install --python .venv\Scripts\python.exe -r requirements.txt
   .venv\Scripts\python.exe -V
-  .venv\Scripts\python.exe -m pytest -q
-  .venv\Scripts\python.exe -m ruff check .
   ```
 
-- **Current verified runtime:** Python 3.12.16, with `.venv\pyvenv.cfg` anchored to the
-  uv-managed 3.12 runtime rather than the removed system install. The full suite and Ruff passed
-  after environment repair; Phase 33's final checks are recorded in `PROGRESS.md`.
+  The project history records this after the venv's base Python 3.12.10 was removed. See
+  [Setup](SETUP.md) for installing Python if neither `py` nor `uv` is present.
 
-## English calls sometimes receive Hindi replies
+## Startup says `ws_url is required`
 
-- **Symptom:** An English caller gets a Hindi response even though the session is in English.
-- **Cause:** The per-turn language rule was inserted at the beginning of the LLM context, before
-  the system prompt and the caller's latest words. That made the current language easy to lose.
-- **Fix:** Add the current language instruction to a copy of the request context after the caller's
-  turn. Build it from `ConversationContext.current_language` for every turn. The regression test is
-  `test_turn_instruction_comes_after_the_callers_latest_words` in `tests/test_llm.py`; the Hindi
-  caller form is covered by `test_hindi_turn_instruction_says_how_to_address_the_caller` there.
+- **Symptom:** LiveKit raises `ValueError: ws_url is required, or set LIVEKIT_URL environment
+  variable`.
+- **Cause:** `LIVEKIT_URL` is missing or empty, or the local worker is not using the project URL.
+- **Fix:** Set `LIVEKIT_URL` in `.env` and use the matching project's API key and secret. Run
+  `.venv\Scripts\python.exe -m config.settings` to check that required names are present; it does
+  not print values.
 
-## Approved Google Calendar claims are redirected after an acknowledgement
+## A LiveKit job says `Sarvam API key is required`
 
-- **Symptom:** An approved Google Calendar claim is redirected when it has an ordinary
-  acknowledgement before it or a short conversational phrase after it, such as “so that fits
-  well.”
-- **Cause:** The Phase 20 checker removed the approved integration name, then treated the ordinary
-  context words as unknown integration tokens.
-- **Fix:** Treat acknowledgement and conversational context words, including inflected forms such
-  as “fits,” as integration filler words. Keep any remaining unknown integration name blocked.
-  The regression test is `test_approved_google_calendar_allows_ordinary_context` in
-  `tests/test_output_guardrail.py`.
+- **Symptom:** The worker registers, but a call job fails when it builds STT or TTS.
+- **Cause:** `SARVAM_API_KEY` is missing, empty, or was not present in the worker environment.
+- **Fix:** Set the key in `.env`, restart the worker, and check settings without displaying the
+  file. `src.main` now passes the loaded settings to the child worker.
 
-## Frustrated callers receive a sales redirect
+## LiveKit returns 401 or the worker ping times out
 
-- **Symptom:** “I already told you that” or “another robot” is classified as a possible
-  manipulation or competitor question. Hindi frustration can also match on generic words such as
-  “आप” and “से.”
-- **Cause:** The Phase 19 possible-match rule treated generic shared words as topic evidence and
-  accepted any one shared long token, even when the configured trigger had several meaningful
-  words.
-- **Fix:** Common Hindi words are excluded from partial matching. A single-token possible match is
-  accepted only when that is the trigger's sole meaningful token; otherwise at least two meaningful
-  tokens must match. The note passed to the LLM contains only matching words the caller actually
-  said, not a full YAML trigger phrase. Regression tests are `test_upset_or_ordinary_phrases_do_not_match_scope_topics`
-  and `test_possible_match_quotes_only_words_the_caller_actually_used` in
-  `tests/test_scope_validator.py`.
+- **Symptom:** Key validation returns 401, or logs say `worker ping timed out waiting for LiveKit
+  pong` and then retry.
+- **Cause:** The project history first had a mismatched LiveKit key/secret pair. A later ping timeout
+  was recorded without a confirmed root cause.
+- **Fix:** Copy the URL, key and secret from one LiveKit project. Check that outbound WebSocket
+  access to that project's URL is available. If the ping timeout continues, save the worker error
+  and check the network and LiveKit project status; do not rotate keys blindly.
+
+## Linux logs `Can't get local object 'create_server.<locals>.entrypoint'`
+
+- **Symptom:** The image starts, but LiveKit cannot initialize a call process.
+- **Cause:** An older build registered a nested function, which the Linux process worker could not
+  import.
+- **Fix:** Use the current module-level `run_agent_job` in `src/livekit_manager.py` and rebuild:
+  `docker compose up --build -d`. The full test suite includes a process-pickling regression test.
+
+## English caller receives a Hindi reply
+
+- **Symptom:** The current turn is English, but the answer is Hindi.
+- **Cause:** An older prompt placed the language instruction before the caller's latest words.
+- **Fix:** Update to the current code. It adds the language instruction after the current caller
+  turn and reads the current language for every reply. The regression tests are in `tests/test_llm.py`.
+
+## An approved Calendar fact or ordinary frustration is redirected
+
+- **Symptom:** An approved Google Calendar statement, conversational acknowledgement, or a phrase
+  such as “I already told you that” receives an out-of-scope redirect.
+- **Cause:** Older scope matching treated ordinary context words or shared Hindi words as evidence
+  for a restricted topic.
+- **Fix:** Update to the current scope validator and prompt. It keeps only meaningful trigger
+  matches and allows ordinary words around approved facts. Run the related tests in
+  `tests/test_output_guardrail.py` and `tests/test_scope_validator.py`.
+
+## A saved call ends with `stt_unavailable`
+
+- **Symptom:** The final call record has `ended_reason` set to `stt_unavailable`.
+- **Cause:** One historical saved call ended this way; its saved report did not confirm the cause.
+- **Fix:** Check that call's worker log for the provider error and close code, then check the
+  network and Sarvam service. Keep the failed call in uptime counts. The project has not recorded a
+  verified fix for that historical call.
+
+## Local `SCENARIO` in `.env` does not select another YAML
+
+- **Symptom:** A local Python run still loads presale after `SCENARIO` was added to `.env`.
+- **Cause:** `src.main` calls `load_scenario()` before Pydantic loads `.env`; the scenario loader
+  reads the process environment directly.
+- **Fix:** Set `SCENARIO` in the shell that starts the local process. Docker Compose loads `.env`
+  into the container before startup. The default is `presale`.

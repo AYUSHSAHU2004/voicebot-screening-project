@@ -1,87 +1,71 @@
-# CallSathi presale voicebot
+# CallSathi voice agent
 
-A voice agent on LiveKit Agents that talks to business callers in English and Hindi, using Sarvam
-for speech to text, the LLM and text to speech.
+CallSathi is a sample presale voice agent for business callers. It speaks English and Hindi. It can
+ask about a caller's business, answer configured product questions, collect lead details, and book a
+follow-up slot in a local SQLite database. Calls use LiveKit rooms. Sarvam provides speech
+recognition, the main language model, and speech output.
 
-## Setup so far (Windows, PowerShell)
+## Start in Docker
 
-1. Install Python 3.12 (3.11 or later works) and create the virtual environment:
-
-   ```powershell
-   py -3.12 -m venv .venv
-   ```
-
-2. Install the pinned dependencies:
-
-   ```powershell
-   .venv\Scripts\python.exe -m pip install -r requirements.txt
-   ```
-
-3. Copy `.env.example` to `.env` and fill in your keys. Never commit `.env`.
-
-   | Key | Required | Where to get it |
-   | --- | --- | --- |
-   | `LIVEKIT_URL` | yes | LiveKit Cloud project, Settings > API keys (`wss://<project>.livekit.cloud`) |
-   | `LIVEKIT_API_KEY` | yes | same page |
-   | `LIVEKIT_API_SECRET` | yes | same page |
-   | `SARVAM_API_KEY` | yes | dashboard.sarvam.ai > API keys |
-   | `BACKUP_LLM_API_KEY` | no | Google AI Studio > Get API key (Gemini backup LLM) |
-
-4. Check that settings load. This names any missing key and never prints a value:
-
-   ```powershell
-   .venv\Scripts\python.exe -m config.settings
-   ```
-
-5. Optionally check each key against its service (one small request each):
-
-   ```powershell
-   .venv\Scripts\python.exe scratch\check_keys.py
-   ```
-
-## Run with Docker
-
-Install Docker Desktop or Docker Engine, copy `.env.example` to `.env`, and fill in the service
-credentials. Compose passes `.env` only at runtime. It keeps call logs and the SQLite data in named
-volumes. The container runs as a non-root user and drains active calls for up to 90 seconds on
-shutdown before saving their records.
-
-Evaluator commands:
+Install Docker Desktop or Docker Engine. Copy `.env.example` to `.env` and fill in the LiveKit and
+Sarvam credentials. Keep `.env` private. The two start commands are:
 
 ```powershell
 docker compose up --build -d
 docker compose logs -f callsathi
 ```
 
-Container check: the LiveKit worker registered, and a short English smoke call heard the greeting
-and a spoken reply. Its call JSON and JSONL files remained in the named logs volume after a Compose
-restart. The image runs as a non-root user and has no `.env` file baked in.
+## Talk to the agent
 
-## Development
+Open the LiveKit Cloud project whose URL is in `LIVEKIT_URL`. Go to **Agents**, choose `callsathi`,
+open its console, and start a session. Allow microphone access and speak normally. The browser and
+the agent must use the same LiveKit project. The public KITT playground is a separate demo project.
 
-Lint (PEP 8, import order, docstrings):
+The agent greets in the language selected by `START_LANGUAGE`. It can switch between English and
+Hindi when the caller asks or the transcript clearly changes language. Hindi replies use Devanagari
+and `aap`.
 
-```powershell
-.venv\Scripts\python.exe -m ruff check .
-```
+## Scenarios
 
-Tests (offline; tests marked `live` call real APIs and are skipped by default):
+`SCENARIO` selects a YAML file in `config/scenarios/` and defaults to `presale`. For a local
+Python run, set `SCENARIO` in the shell before starting the worker. Docker Compose reads it from
+`.env` if you add it there.
 
-```powershell
-.venv\Scripts\python.exe -m pytest
-```
+- `presale` is the CallSathi sample scenario and the only scenario with real product wording and
+  approved facts.
+- `sales` and `marketing` are schema-valid templates. Their company, product, prompt and voice
+  values are placeholders. Fill them before using those scenarios.
 
-```powershell
-.venv\Scripts\python.exe -m pytest --run-live
-```
+## Results
 
-## Layout
+The current measurements and their sample sizes are in [docs/METRICS.md](docs/METRICS.md).
 
-| Path | What it holds |
-| --- | --- |
-| `src/` | The agent: `main.py` entry point (`python -m src.main`), LiveKit room, STT, LLM, TTS, language detection, conversation state, scope gates |
-| `config/` | `settings.py` (keys from `.env`), `scenarios/` and `prompts/` (YAML, from Phase 4) |
-| `tests/` | pytest suite |
-| `logs/` | Runtime logs (ignored by git, except `.gitkeep`) |
-| `docs/` | Architecture, setup, deployment and troubleshooting notes |
-| `scratch/` | One-off scripts from the setup phases (key check, hello agent, voice samples) |
+| Check | Current result | Note |
+| --- | --- | --- |
+| English speech accuracy | 93.60% (62 clips) | Passes the 92% target |
+| Hindi speech accuracy | 82.05% (57 clips) | Below the 85% target |
+| Language detection | 100% (119 clips) | Meets the 98% target |
+| End-to-end latency | 18/18 replies under 2.5 s | Too few turns for the 100-turn target |
+| Offline tests | 682 passed, 6 skipped | Ruff passes |
+
+The accuracy corpus is mostly read speech. English clips use a US accent; noisy clips use synthetic
+fan noise. Those scores do not predict phone-call accuracy. The historical scope run predates the
+latest scope fixes and is not current-build proof. Phase 35 load and long-call runs are still
+pending.
+
+## Limits
+
+- The product is fictional. Its approved facts say it works with Google Calendar, but this
+  repository does not call the Google Calendar API. Meeting slots and bookings are stored in
+  SQLite.
+- The sales and marketing scenarios are placeholders.
+- The agent joins LiveKit rooms. Phone-number and PSTN calling are not connected.
+- Escalation can offer a sales contact or a booked sales-team meeting. It does not transfer the
+  current call to a person. The configured sales contact has no phone number.
+- Only English and Hindi are configured.
+- The voice accuracy, language-switch, scope, latency and load measurements have the sample limits
+  described in `docs/METRICS.md`.
+
+See [docs/SETUP.md](docs/SETUP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/CONFIGURATION.md](docs/CONFIGURATION.md),
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), and [docs/ROADMAP.md](docs/ROADMAP.md).
